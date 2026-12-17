@@ -502,7 +502,9 @@ function preview(p) {
   dialog(
     p.name,
     player +
-      '<div class="bar"><button id="export">' +
+      '<div class="bar"><button id="mp4" title="适合手机播放、剪辑和发布">' +
+      icon("download") +
+      '导出 MP4</button><button id="export" title="适合浏览器播放">' +
       icon("download") +
       "导出 WebM</button>" +
       (pub
@@ -600,40 +602,75 @@ function playback(p, root) {
   };
   paint();
   toggle(true);
-  const exp = $("#export");
-  if (exp)
-    exp.onclick = () => {
-      try {
-        const chunks = [];
-        const stream = canvas.captureStream(30);
-        if (output) stream.addTrack(output.stream.getAudioTracks()[0].clone());
-        rec = new MediaRecorder(stream, {
-          mimeType: "video/webm",
-          videoBitsPerSecond: 6000000,
-        });
-        rec.ondataavailable = (e) => chunks.push(e.data);
-        rec.onstop = () => {
-          rec.stream.getTracks().forEach((x) => x.stop());
-          const a = document.createElement("a");
-          a.href = URL.createObjectURL(
-            new Blob(chunks, { type: "video/webm" }),
-          );
-          a.download = p.name + ".webm";
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-          exp.disabled = play.disabled = seek.disabled = false;
-          exp.textContent = "导出 WebM";
-        };
-        t = 0;
-        paint();
-        rec.start();
-        toggle(true);
-        exp.disabled = play.disabled = seek.disabled = true;
-        exp.textContent = "导出中，请保持页面可见";
-      } catch {
-        toast("请使用支持 WebM 录制的 Edge 或 Chrome");
-      }
-    };
+  const webm = root.querySelector("#export"),
+    mp4 = root.querySelector("#mp4");
+  if (!webm) return;
+  const controls = [
+    mp4,
+    webm,
+    play,
+    seek,
+    ...root.querySelectorAll("#edit,#publish,#share"),
+  ];
+  function record(button, format) {
+    const mimeType =
+      format === "mp4"
+        ? "video/mp4;codecs=avc1.42001f" + (output ? ",mp4a.40.2" : "")
+        : "video/webm";
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported(mimeType)) {
+      toast("当前浏览器不支持该格式，请使用新版 Edge 或 Chrome");
+      return;
+    }
+    const label = button.innerHTML;
+    let stream,
+      failed = false;
+    function reset() {
+      stream?.getTracks().forEach((track) => track.stop());
+      controls.forEach((el) => (el.disabled = false));
+      button.innerHTML = label;
+    }
+    function fail() {
+      failed = true;
+      reset();
+      toast("录制失败，请尝试另一种格式或更新浏览器");
+    }
+    try {
+      const chunks = [];
+      stream = canvas.captureStream(30);
+      if (output) stream.addTrack(output.stream.getAudioTracks()[0].clone());
+      rec = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: 6000000,
+      });
+      rec.ondataavailable = (e) => {
+        if (e.data.size) chunks.push(e.data);
+      };
+      rec.onerror = fail;
+      rec.onstop = () => {
+        if (failed) return;
+        if (!chunks.length) return fail();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob(chunks, { type: "video/" + format }),
+        );
+        a.download = p.name + "." + format;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+        reset();
+      };
+      toggle(false);
+      t = 0;
+      paint();
+      rec.start();
+      controls.forEach((el) => (el.disabled = true));
+      button.textContent = "导出中，请保持页面可见";
+      toggle(true);
+    } catch {
+      fail();
+    }
+  }
+  mp4.onclick = () => record(mp4, "mp4");
+  webm.onclick = () => record(webm, "webm");
 }
 async function publish(p) {
   const { live, ...snapshot } = p;

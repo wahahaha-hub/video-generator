@@ -50,9 +50,20 @@ const mock = require("node:http").createServer((req, res) => {
     assert.equal(await page.inputValue("#title"), "模型分镜");
     await page.fill("#len", "2");
     await page.click("#save");
-    const dl = page.waitForEvent("download");
-    await page.click("#export");
-    assert.equal(await (await dl).failure(), null);
+    for (const [selector, ext] of [
+      ["#export", "webm"],
+      ["#mp4", "mp4"],
+    ]) {
+      const dl = page.waitForEvent("download");
+      await page.click(selector);
+      const download = await dl;
+      assert.equal(await download.failure(), null);
+      assert.ok(download.suggestedFilename().endsWith("." + ext));
+      const bytes = require("node:fs").readFileSync(await download.path());
+      assert.ok(bytes.length > 1024);
+      if (ext === "mp4") assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
+      else assert.equal(bytes.readUInt32BE(), 0x1a45dfa3);
+    }
     await page.click("#publish");
     const url = await page.inputValue("#url");
     const view = await browser.newPage();
