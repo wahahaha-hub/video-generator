@@ -21,16 +21,18 @@ function soundSettings(p) {
     }
   );
 }
-function soundtrack(p) {
+function soundtrack(p, offline = false) {
   const settings = soundSettings(p),
     total = duration(p);
   if (!settings.music && !settings.voice) return null;
-  const context = new AudioContext(),
-    output = context.createMediaStreamDestination();
+  const context = offline
+      ? new OfflineAudioContext(2, 48000 * total, 48000)
+      : new AudioContext(),
+    output = offline ? null : context.createMediaStreamDestination();
   const bus = context.createDynamicsCompressor();
   bus.threshold.value = -5;
   bus.ratio.value = 8;
-  bus.connect(output);
+  if (output) bus.connect(output);
   bus.connect(context.destination);
   const load = async (url) => {
     if (!url) return null;
@@ -86,8 +88,8 @@ function soundtrack(p) {
   }
   function play(t) {
     pause();
-    context.resume();
-    const when = context.currentTime + 0.025;
+    if (!offline) context.resume();
+    const when = offline ? 0 : context.currentTime + 0.025;
     function source(buffer, isMusic) {
       if (!buffer || (!isMusic && t >= buffer.duration)) return;
       const node = context.createBufferSource(),

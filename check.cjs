@@ -6,6 +6,9 @@ const fs = require("node:fs");
   try {
     const p = await b.newPage({ viewport: { width: 1440, height: 960 } });
     p.on("pageerror", console.error);
+    p.on("console", (msg) => {
+      if (msg.type() === "error") console.log(msg.text());
+    });
     p.on("response", async (res) => {
       if (res.url().endsWith("/generate")) console.log(await res.text());
     });
@@ -75,7 +78,7 @@ const fs = require("node:fs");
     );
     console.log(project.name, project.times);
     assert.equal(
-      project.times.reduce((a, b) => a + b),
+      project.times.reduce((a, b) => a + b, project.endSeconds || 0),
       mode === "data" ? 30 : 90,
     );
     const buf = await p.evaluate((p) => {
@@ -101,9 +104,9 @@ const fs = require("node:fs");
     );
     if (mode === "data") return;
     await p.waitForSelector("#mp4:enabled");
-    const dl = p.waitForEvent("download", { timeout: 150000 });
+    const dl = p.waitForEvent("download", { timeout: 480000 });
     await p.click("#mp4");
-    await (await dl).saveAs("film-demo.mp4");
+    await (await dl).saveAs("film-master.mp4");
     console.log("MP4 exported");
   } finally {
     await b.close();

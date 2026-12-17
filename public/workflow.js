@@ -1,3 +1,55 @@
+function citations(p) {
+  return [
+    ...new Set(
+      (p.source || "")
+        .split(/\r?\n/)
+        .map((x) => x.trim().replace(/^资料\s*[/：:]\s*/, ""))
+        .filter(Boolean),
+    ),
+  ];
+}
+function scheduleCredits(p) {
+  if (!p?.director || !p.times || p.endSeconds !== undefined) return p;
+  return adjustCredits(p, p.source || "");
+}
+function adjustCredits(p, source) {
+  const old = p.endSeconds || 0;
+  p.source = source;
+  const rows = citations(p);
+  p.endSeconds = rows.length ? Math.min(8, 3 + rows.length) : 0;
+  // Preserve the timing of previously synthesized dialogue in older snapshots.
+  if (!p.sound?.voice)
+    for (let n = old; n < p.endSeconds; n++) {
+      const weights = p.times.map((v, i) =>
+        v < 4 ? -Infinity : v - p.scenes[i][2].length / 5,
+      );
+      const j = weights.indexOf(Math.max(...weights));
+      if (weights[j] === -Infinity) break;
+      p.times[j]--;
+    }
+  if (!p.sound?.voice)
+    for (let n = p.endSeconds; n < old; n++) {
+      const min = Math.min(...p.times);
+      if (min >= 30) break;
+      p.times[p.times.indexOf(min)]++;
+    }
+  return p;
+}
+function sourceField(id) {
+  return (
+    '<label for="' +
+    id +
+    '">片尾资料与信息来源</label><textarea id="' +
+    id +
+    '" maxlength="220" placeholder="每行一条，最多四条。可填写机构、报告名或链接。"></textarea>'
+  );
+}
+function readSources(field) {
+  const rows = citations({ source: field.value });
+  if (rows.length > 4 || rows.some((r) => Array.from(r).length > 90))
+    throw Error("请将资料整理为最多四条，每条不超过 90 字");
+  return rows.join("\n");
+}
 function shotLengths(scenes) {
   const lengths = scenes.map((s) => {
     const len = s[2].replace(/[，。、！？]/g, "").length;
@@ -21,7 +73,9 @@ function atShot(p, t) {
   if (!p.times) return Math.min(p.scenes.length - 1, Math.floor(t / p.sec));
   let i = 0;
   while (i < p.times.length - 1 && t >= p.times[i]) t -= p.times[i++];
-  return i;
+  return p.endSeconds && i === p.times.length - 1 && t >= p.times[i]
+    ? i + 1
+    : i;
 }
 function settings() {
   dialog(
@@ -40,6 +94,8 @@ function settings() {
 const motions = ["推近", "拉远", "环绕", "侧移", "俯冲"];
 function filmControls(p, redraw) {
   $("#len").previousElementSibling.textContent = "本镜秒数";
+  $("#desc").insertAdjacentHTML("afterend", sourceField("editSources"));
+  $("#editSources").value = p.source || "";
   const select = $("#theme");
   for (const opt of select.options) opt.disabled = true;
   select.disabled = true;
@@ -152,7 +208,7 @@ function create() {
  <textarea id="facts" maxlength="1800" placeholder="填写关键事实，也可按每镜一行提供要点。模型不会自动联网查证。"></textarea>
  <details><summary>数据与来源 · 选填</summary>
  <textarea id="series" placeholder="粘贴三列数据，用逗号或制表符分隔，例如&#10;年份,方案甲,方案乙&#10;第一年,10,8&#10;第二年,13,15"></textarea>
- <div class="row"><input id="unit" placeholder="单位" maxlength="10"><input id="source" placeholder="片中来源标注" maxlength="55"></div></details>
+ <input id="unit" placeholder="单位" maxlength="10"></details>${sourceField("source")}
  <div class="row"><label>旁白<select id="narrator"><option value="0">无人声</option><option value="5">Kokoro · 女声</option><option value="62">Kokoro · 男声</option></select></label>
  <label>配乐<select id="track">${scores.map((n, i) => '<option value="' + i + '">' + n + "</option>").join("")}<option value="">无配乐</option></select></label>
  <label>字幕<select id="subtitle"><option value="#fffdf4">暖白</option><option value="#ffe09c">浅金</option><option value="#b5edff">冰蓝</option><option value="">不显示</option></select></label></div>
@@ -187,7 +243,7 @@ function create() {
         sid = +$("#narrator").value;
       if (!topic) throw Error("请输入主题");
       const data = parseSeries($("#series").value, $("#unit").value.trim()),
-        source = $("#source").value.trim();
+        source = readSources($("#source"));
       const brief = {
         topic,
         theme,
@@ -240,6 +296,7 @@ function create() {
           music: soundtrackId === "" ? "" : "/score" + soundtrackId + ".mp3",
         },
       };
+      scheduleCredits(p);
       if (p.scenes.length !== count || duration(p) !== count * 6)
         throw Error("时间轴校验失败");
       for (let j = 0; j < count; j++) {

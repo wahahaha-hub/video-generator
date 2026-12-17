@@ -2,7 +2,7 @@ let studio;
 function buildStudio() {
   const T = THREE,
     renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setSize(1280, 720);
+  renderer.setSize(1920, 1080);
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-10, 10, 5.625, -5.625, 0.1, 100);
   const key = new T.DirectionalLight(0xfff3df, 2.25);
@@ -21,7 +21,8 @@ function buildStudio() {
     far: 50,
   });
   key.shadow.camera.updateProjectionMatrix();
-  key.shadow.bias = -0.0006;
+  key.shadow.bias = -0.00045;
+  key.shadow.normalBias = 0.018;
   const floor = new T.Mesh(
     new T.PlaneGeometry(100, 100),
     new T.ShadowMaterial({ color: 0x502f24, opacity: 0.245 }),
@@ -29,13 +30,20 @@ function buildStudio() {
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
-  scene.add(key, new T.HemisphereLight(0xfffaff, 0xffdbc1, 1.9));
+  scene.add(key, new T.HemisphereLight(0xe4f0ff, 0xffdcc6, 1.48));
+  const rim = new T.DirectionalLight(0xffe2bd, 2.2);
+  rim.position.set(2, 7, -5);
+  scene.add(rim);
+  const fill = new T.DirectionalLight(0xc1d8ff, 0.76);
+  fill.position.set(5, 3, 4);
+  scene.add(fill);
   const obj = new T.Object3D(),
     color = new T.Color(),
     batches = [];
   function batch(geo, mat = new T.MeshStandardMaterial({ roughness: 0.46 })) {
     const mesh = new T.InstancedMesh(geo, mat, 3600);
     mesh.castShadow = !mat.transparent;
+    mesh.receiveShadow = !mat.transparent;
     mesh.frustumCulled = false;
     scene.add(mesh);
     batches.push(mesh);
@@ -48,9 +56,23 @@ function buildStudio() {
       mesh.setColorAt(mesh.count++, color.set(tint));
     };
   }
-  const box = batch(new T.BoxGeometry()),
-    orb = batch(new T.SphereGeometry(0.5, 12, 9)),
-    tube = batch(new T.CylinderGeometry(0.44, 0.5, 1, 16));
+  // Rounded hard-surface edges catch the key and rim lights.
+  const bevel = new T.BoxGeometry(1, 1, 1, 4, 4, 4);
+  const { position, normal } = bevel.attributes;
+  const v = new T.Vector3(),
+    core = new T.Vector3();
+  for (let k = 0; k < position.count; k++) {
+    v.fromBufferAttribute(position, k);
+    for (const d of ["x", "y", "z"]) if (Math.abs(v[d]) === 0.25) v[d] *= 1.87;
+    core.copy(v).clampScalar(-0.456, 0.456);
+    v.sub(core).normalize();
+    normal.setXYZ(k, v.x, v.y, v.z);
+    v.multiplyScalar(0.044).add(core);
+    position.setXYZ(k, v.x, v.y, v.z);
+  }
+  const box = batch(bevel),
+    orb = batch(new T.SphereGeometry(0.5, 20, 15)),
+    tube = batch(new T.CylinderGeometry(0.44, 0.5, 1, 24));
   const shadow = batch(
     new T.PlaneGeometry(),
     new T.MeshBasicMaterial({
@@ -219,8 +241,9 @@ function buildStudio() {
         : gate
           ? 0.13 + 0.065 * f
           : 0.29 - 0.09 * f;
-    const yaw = (index % 2 ? -1 : 1) * (0.135 - 0.23 * f);
-    camera.zoom = 0.965 + 0.075 * ease(f) + 0.038 * (1 - ease(u * 1.6));
+    const glide = 0.18 * f + 0.82 * f * f * (3 - 2 * f);
+    const yaw = (index % 2 ? -1 : 1) * (0.16 - 0.32 * glide);
+    camera.zoom = 0.946 + 0.09 * glide;
     camera.position.set(
       32 * Math.sin(yaw),
       32 * Math.tan(pitch) + 2.8,
@@ -229,8 +252,8 @@ function buildStudio() {
     camera.lookAt(0, 2.8, 0);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    const inks = [0xe73823, 0x009667],
-      edges = [0xff8660, 0x56df9e];
+    const inks = [0xb84430, 0x087b70],
+      edges = [0xffba78, 0x73ddbf];
     for (let b = 0; b < 2; b++) {
       const x = b ? 4.3 : -4.3,
         col = inks[b],
@@ -397,12 +420,12 @@ function buildStudio() {
       }
     }
     person(
-      (ease(f) - 0.5) * 1.15,
+      (glide - 0.5) * 1.75,
       0,
       crowd ? 1.28 : rail ? 3 : gate ? 3.78 : 2.21,
       1.43,
       0,
-      Math.sin(t * 8) * 0.58,
+      Math.sin(glide * Math.PI * 5) * 0.54,
       gate && !rail,
     );
     for (const mesh of batches) {
@@ -416,7 +439,7 @@ function buildStudio() {
     bg.addColorStop(1, "#bfb1a6");
     c.fillStyle = bg;
     c.fillRect(0, 0, 1280, 720);
-    c.drawImage(renderer.domElement, 0, 0);
+    c.drawImage(renderer.domElement, 0, 0, 1280, 720);
     function print(str, x, y, size, color, width, stroke = 0) {
       c.textAlign = "center";
       c.textBaseline = "middle";
@@ -443,18 +466,19 @@ function buildStudio() {
         m.fill === "#fff" ? 0 : 8,
       );
     }
-    print(title, 640, 72 - 25 * (1 - ease(u * 3)), 72, "#fff2af", 940, 12);
-    print(
-      (p.director ? "" : "假设  ") +
-        String(index + 1).padStart(2, "0") +
-        " / " +
-        p.scenes.length,
-      1130,
-      57,
-      21,
-      "#6e6057",
-      126,
-    );
+    print(title, 640, 74 - 12 * (1 - ease(u * 2)), 55, "#3a302c", 940, 0);
+    if (!p.director)
+      print(
+        (p.director ? "" : "假设  ") +
+          String(index + 1).padStart(2, "0") +
+          " / " +
+          p.scenes.length,
+        1130,
+        57,
+        21,
+        "#6e6057",
+        126,
+      );
     if (sub) caption(c, sub, u, p.sec, p);
     if (p.director) return;
     c.fillStyle = "#e7aa36";

@@ -12,7 +12,7 @@ const time = (s) =>
   String(Math.floor(s / 60)).padStart(2, "0") +
   ":" +
   String(Math.floor(s % 60)).padStart(2, "0");
-const duration = (p) => shotStart(p, p.scenes.length);
+const duration = (p) => shotStart(p, p.scenes.length) + (p.endSeconds || 0);
 let state,
   items,
   tab = 0,
@@ -395,6 +395,10 @@ function edit(source) {
     saveButton.disabled = true;
     saveButton.textContent = "正在保存…";
     try {
+      if (p.director) {
+        const source = readSources($("#editSources"));
+        if (source !== p.source) adjustCredits(p, source);
+      }
       await prepare();
       if (!saveButton.isConnected || !dlg.open) return;
       p.date = Date.now();
@@ -410,7 +414,7 @@ function edit(source) {
   };
 }
 const player =
-  '<canvas width="1280" height="720"></canvas><div class="row controls"><button id="play" title="播放或暂停"></button><input type="range" min="0" step=".01" value="0" id="seek" style="flex:1"><small id="clock"></small><button id="full" title="全屏">' +
+  '<canvas width="1920" height="1080"></canvas><div class="row controls"><button id="play" title="播放或暂停"></button><input type="range" min="0" step=".01" value="0" id="seek" style="flex:1"><small id="clock"></small><button id="full" title="全屏">' +
   icon("maximize") +
   "</button></div>";
 function preview(p) {
@@ -456,6 +460,17 @@ function preview(p) {
       };
       strip.append(btn);
     });
+    if (p.endSeconds) {
+      const end = document.createElement("button");
+      end.textContent = "片尾来源";
+      end.onclick = () => {
+        if (!seek.disabled) {
+          seek.value = shotStart(p, p.scenes.length) + 1;
+          seek.dispatchEvent(new Event("input"));
+        }
+      };
+      strip.append(end);
+    }
     dlg.querySelector(".controls").after(strip);
   }
   playback(p, dlg);
@@ -514,7 +529,9 @@ function playback(p, root) {
     paint();
   };
   $("#full").onclick = () => canvas.requestFullscreen();
+  const abort = new AbortController();
   stop = () => {
+    abort.abort();
     track?.pause();
     if (mixer && mixer.state !== "closed") mixer.close();
     cancelAnimationFrame(raf);
@@ -556,7 +573,7 @@ function playback(p, root) {
   function record(button, format) {
     const mimeType =
       format === "mp4"
-        ? "video/mp4;codecs=avc1.42001f" + (output ? ",mp4a.40.2" : "")
+        ? "video/mp4;codecs=avc1.420028" + (output ? ",mp4a.40.2" : "")
         : "video/webm";
     if (!window.MediaRecorder || !MediaRecorder.isTypeSupported(mimeType)) {
       toast("当前浏览器不支持该格式，请使用新版 Edge 或 Chrome");
@@ -581,7 +598,7 @@ function playback(p, root) {
       if (output) stream.addTrack(output.stream.getAudioTracks()[0].clone());
       rec = new MediaRecorder(stream, {
         mimeType,
-        videoBitsPerSecond: 6000000,
+        videoBitsPerSecond: 12000000,
       });
       rec.ondataavailable = (e) => {
         if (e.data.size) chunks.push(e.data);
@@ -610,7 +627,46 @@ function playback(p, root) {
       fail();
     }
   }
-  mp4.onclick = () => record(mp4, "mp4");
+  mp4.onclick = async () => {
+    const label = mp4.innerHTML;
+    toggle(false);
+    controls.forEach((b) => (b.disabled = true));
+    mp4.textContent = "准备音轨…";
+    let realtime = false;
+    try {
+      const file = await renderMaster(canvas, p, abort.signal, (ratio) => {
+        t = ratio * total;
+        seek.value = t;
+        $("#clock").textContent = time(t) + " / " + time(total);
+        mp4.textContent = "逐帧导出 " + Math.floor(ratio * 100) + "%";
+      });
+      if (abort.signal.aborted) return;
+      if (!file) {
+        realtime = true;
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = p.name + ".mp4";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch (error) {
+      if (!abort.signal.aborted) {
+        console.error(error);
+        toast("导出失败：" + error.message);
+      }
+    } finally {
+      if (!abort.signal.aborted) {
+        controls.forEach((b) => (b.disabled = false));
+        mp4.innerHTML = label;
+        if (realtime) record(mp4, "mp4");
+        else {
+          t = 0;
+          paint();
+        }
+      }
+    }
+  };
   webm.onclick = () => record(webm, "webm");
 }
 async function publish(p) {
@@ -652,11 +708,15 @@ async function init() {
       return;
     }
     main.innerHTML = '<h2 class="bar">' + esc(p.name) + "</h2>" + player;
-    playback(p, main);
+    playback(scheduleCredits(p), main);
     return;
   }
   state = await api("state");
   items = state.projects || [];
+  for (const project of items) {
+    scheduleCredits(project);
+    scheduleCredits(project.live);
+  }
   $("#home").onclick = () => {
     pub = false;
     tab = 0;

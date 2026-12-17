@@ -15,6 +15,7 @@
     "@node-llama-cpp/win-x64": "^3.22.4",
     "@node-llama-cpp/win-x64-vulkan": "^3.22.4",
     "lucide": "^1.93.0",
+    "mp4-muxer": "^5.2.2",
     "node-llama-cpp": "^3.22.4",
     "playwright": "^1.66.0",
     "sherpa-onnx-node": "^2.0.4",

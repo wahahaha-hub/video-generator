@@ -20,6 +20,8 @@ const token = crypto.randomUUID();
 const sound = require("./sound.cjs");
 const director = require("./director.cjs");
 const assets = {
+  "/master.js": "public/master.js",
+  "/mux.js": "node_modules/mp4-muxer/build/mp4-muxer.js",
   "/workflow.js": "public/workflow.js",
   "/cinema.js": "public/cinema.js",
   "/sound.js": "public/sound.js",

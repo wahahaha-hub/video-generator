@@ -85,8 +85,8 @@ function flare(c, x, y, r, ink) {
   halo(c, x, y, r * 2, ink, 0.95);
   disk(c, x, y, r * 0.57, "#fffdf6");
   c.translate(x, y);
-  c.scale(1, 0.025);
-  halo(c, 0, 0, r * 16, ink, 0.95);
+  c.scale(1, 0.018);
+  halo(c, 0, 0, r * 11, ink, 0.59);
   c.restore();
 }
 function planetTexture(seed) {
@@ -135,6 +135,8 @@ function planetTexture(seed) {
   });
 }
 function cinema(canvas, p, t) {
+  if (p.endSeconds && t >= shotStart(p, p.scenes.length))
+    return endTitles(canvas, p, t - shotStart(p, p.scenes.length));
   const c = canvas.getContext("2d"),
     last = p.scenes.length - 1,
     i = atShot(p, t),
@@ -173,7 +175,7 @@ function cinema(canvas, p, t) {
         b,
         x,
         y,
-        gold ? rand() * 7 + 0.5 : rand() ** 6 * 1.55 + 0.32,
+        gold ? rand() * 1.65 + 0.25 : rand() ** 6 * 1.55 + 0.32,
         j % 3 ? "#eaf3ff" : other,
       );
     }
@@ -270,14 +272,15 @@ function cinema(canvas, p, t) {
       "人群",
     ].includes(kind);
     const chart = ["折线", "柱形", "差值"].includes(kind);
-    const center = wide ? 640 : 843,
+    const center = wide ? 640 : index === 0 && kind === "星球" ? 928 : 843,
       cy = chart ? 368 : wide ? 360 : 336;
+    const dolly = 0.22 * f + 0.78 * smooth(f);
     const zoom = chart
       ? 0.95 + 0.03 * smooth(f)
       : camera === "拉远"
-        ? 1.14 - 0.21 * f
+        ? 1.17 - 0.26 * dolly
         : camera === "推近"
-          ? 0.85 + 0.28 * f
+          ? 0.91 + 0.23 * dolly
           : camera === "俯冲"
             ? 0.82 + 0.34 * smooth(f)
             : 1;
@@ -285,7 +288,7 @@ function cinema(canvas, p, t) {
     c.globalAlpha *= alpha;
     c.save();
     c.translate(
-      center + (!chart && camera === "侧移" ? 180 * (f - 0.5) : 0),
+      center + (!chart && camera === "侧移" ? 144 * (dolly - 0.5) : 0),
       cy + (!chart && camera === "俯冲" ? 90 * (f - 0.5) : 0),
     );
     c.scale(zoom, zoom);
@@ -293,7 +296,7 @@ function cinema(canvas, p, t) {
       camera === "环绕" &&
       !["折线", "柱形", "差值", "账本", "堆叠"].includes(kind)
     )
-      c.rotate((f - 0.5) * 0.38);
+      c.rotate((dolly - 0.5) * 0.28);
     const glow = (x, y, n, color) => flare(c, x, y, n, color);
     const progress = smooth(f * 1.35);
     if (kind === "星云") {
@@ -315,7 +318,7 @@ function cinema(canvas, p, t) {
             y,
             random() * 36 + 4,
             j % 3 === 0 ? other : j % 4 ? "#4d96f7" : "#ae86f2",
-            0.015 + random() * 0.058,
+            0.006 + random() * 0.019,
           );
         }
         for (let j = 0; j < 2500; j++)
@@ -358,16 +361,7 @@ function cinema(canvas, p, t) {
         );
         c.stroke();
       }
-      const g = c.createRadialGradient(-60, -30, 10, 0, 0, R);
-      g.addColorStop(0, "#fffce5");
-      g.addColorStop(0.76, "#ffdf82");
-      g.addColorStop(1, "#f98026");
-      disk(c, 0, 0, R, g);
-      for (let j = 0; j < 5300; j++) {
-        const a = r() * tau + s * 0.04,
-          d = Math.sqrt(r()) * R;
-        disk(c, d * Math.cos(a), d * Math.sin(a), r() * 5, "#ff952c23");
-      }
+      world(c, 0, 0, R, seed, t, true);
       glow(-R * 0.77, -R * 0.63, 13, "#ffe79f");
     } else if (kind === "星图") {
       const pts = [];
@@ -397,23 +391,9 @@ function cinema(canvas, p, t) {
         );
       }
     } else if (kind === "光路") {
-      const pulse = (t * 1.3) % tau;
       halo(c, -445, 0, 310, other, 0.71);
-      disk(c, -445, 0, 88, "#ffdd95");
-      halo(c, -467, -14, 104, "#fff4cc");
-      for (let j = 0; j < 180; j++) {
-        const a = r() * tau,
-          d = 86 + Math.sin(3 * a + t) * 5 + r() * 15;
-        line(
-          -445 + Math.cos(a) * 85,
-          Math.sin(a) * 85,
-          -445 + Math.cos(a) * d,
-          Math.sin(a) * d,
-          other + "70",
-          1.5,
-        );
-      }
-      c.drawImage(planetTexture(seed), 312, -100, 200, 200);
+      world(c, -445, 0, 88, seed, t, true);
+      world(c, 412, 0, 100, seed, t);
       for (let j = -3; j <= 3; j++) {
         const y = j * 16;
         line(-370, y, 330, y, other + "39");
@@ -458,34 +438,22 @@ function cinema(canvas, p, t) {
       }
       glow(204 + shift, 0, 13, other);
     } else if (["星球", "轨道", "日食"].includes(kind)) {
-      const radius = kind === "轨道" ? 144 : kind === "日食" ? 192 : 238;
+      const radius =
+        kind === "轨道" ? 172 : kind === "日食" ? 209 : index === 0 ? 322 : 261;
       const eclipse = kind === "日食",
         dx = eclipse ? -225 + f * 190 : -radius * 0.83;
       halo(c, dx, -109, 360, other, 0.63);
       if (eclipse) disk(c, dx, -61, 164, "#ffdc9b");
-      c.save();
-      c.shadowBlur = 40;
-      c.shadowColor = accent;
-      disk(c, 0, 0, radius, accent);
-      c.restore();
-      c.save();
-      c.rotate(-0.28 + f * 0.22);
-      c.drawImage(
-        planetTexture(seed),
-        -radius * 1.01,
-        -radius * 1.01,
-        radius * 2.02,
-        radius * 2.02,
-      );
-      c.restore();
-      if (eclipse) disk(c, 0, 0, radius - 1, "#060814ed");
-      for (let j = 0; j < (eclipse ? 0 : 4); j++) {
+      halo(c, 0, 0, radius * 1.46, accent, 0.24);
+      if (eclipse) disk(c, 0, 0, radius, "#050912");
+      else world(c, 0, 0, radius, seed, t);
+      for (let j = 0; j < (kind === "轨道" ? 3 : 0); j++) {
         c.save();
         c.rotate(-0.39 + j * 0.075);
         const a = radius + 84 + j * 34,
           b = radius * 0.48 + j * 14,
-          phase = s * 0.45 + j * 2;
-        c.strokeStyle = accent + "55";
+          phase = s * 0.72 + j * 2;
+        c.strokeStyle = accent + "49";
         c.lineWidth = j === 0 ? 1.4 : 0.7;
         c.beginPath();
         c.ellipse(0, 0, a, b, 0, 0, Math.PI);
@@ -499,8 +467,11 @@ function cinema(canvas, p, t) {
           );
         c.restore();
       }
-      glow(-radius * 0.82, -radius * 0.572, 12, other);
-    } else if (kind === "引力井" || kind === "星系") {
+      if (!eclipse)
+        glow(-radius * 0.854, -radius * 0.52, 7 + Math.sin(s) * 1.4, other);
+    } else if (kind === "星系") {
+      spiralDisk(c, seed, t, index);
+    } else if (kind === "引力井") {
       const hole = kind === "引力井";
       c.rotate(hole ? -0.27 : ((index % 4) - 1.5) * 0.36);
       c.scale(1, hole ? 0.43 : 0.38 + 0.13 * (index % 5));
@@ -599,10 +570,12 @@ function cinema(canvas, p, t) {
               x = X(m) + (k ? 2 : -w - 2);
             const g = c.createLinearGradient(0, top, 0, Y(0));
             g.addColorStop(0, color);
-            g.addColorStop(1, color + "28");
+            g.addColorStop(0.26, color + "ba");
+            g.addColorStop(1, color + "21");
             c.fillStyle = g;
             c.fillRect(x, top, w, Y(0) - top);
-            line(x, top, x + w, top, color, 3);
+            line(x, top, x + w, top, color, 2);
+            line(x, top, x, Y(0), color + "77", 1.5);
           });
         } else {
           c.save();
@@ -611,14 +584,18 @@ function cinema(canvas, p, t) {
           for (let m = 1; m <= j; m++) c.lineTo(X(m), Y(values[m]));
           c.lineTo(X(pos), Y(v));
           c.strokeStyle = color;
-          c.lineWidth = 3.5;
+          c.lineWidth = 2.7;
+          c.lineJoin = "round";
           c.shadowBlur = 16;
           c.shadowColor = color;
           c.stroke();
           c.lineTo(X(pos), Y(0));
           c.lineTo(X(0), Y(0));
           c.closePath();
-          c.fillStyle = color + "16";
+          const fill = c.createLinearGradient(0, -155, 0, 151);
+          fill.addColorStop(0, color + "42");
+          fill.addColorStop(1, color + "02");
+          c.fillStyle = fill;
           c.fill();
           c.restore();
           glow(X(pos), Y(v), 7, color);
@@ -752,22 +729,7 @@ function cinema(canvas, p, t) {
         }
     } else if (["时钟", "进度", "天平"].includes(kind)) {
       if (kind === "天平") {
-        const a = 0.29 * Math.cos(f * 4);
-        line(0, 203, 0, -94, accent, 5);
-        line(-100, 204, 100, 204, accent, 5);
-        c.translate(0, -94);
-        c.rotate(a);
-        line(-266, 0, 266, 0, accent, 5);
-        for (const side of [-1, 1]) {
-          c.save();
-          c.translate(side * 238, 0);
-          c.rotate(-a);
-          line(0, 0, 90, 167, other, 2);
-          line(0, 0, -90, 167, other, 2);
-          line(-96, 168, 96, 168, other, 7);
-          glow(0, 0, 5, accent);
-          c.restore();
-        }
+        brassBalance(c, f, p.data);
       } else {
         for (let j = 0; j < 120; j++) {
           c.rotate(tau / 120);
@@ -804,54 +766,35 @@ function cinema(canvas, p, t) {
         c.stroke();
       }
       glow(200 * Math.sin(s), 0, 8, other);
+    } else if (kind === "双螺旋" || kind === "原子") {
+      molecule(c, kind === "双螺旋", s);
     } else {
-      const helix = kind === "双螺旋",
-        atom = kind === "原子",
-        net = kind === "网络";
-      if (helix) c.rotate(-0.58);
+      const net = kind === "网络";
+
       const pts = [];
-      for (let j = 0; j < (helix ? 124 : net ? 93 : atom ? 390 : 590); j++) {
-        const a =
-          (helix ? Math.floor(j / 2) * 0.18 + (j % 2) * Math.PI : r() * tau) +
-          s;
+      for (let j = 0; j < (net ? 93 : 590); j++) {
+        const a = r() * tau + s;
         const lat = Math.acos(2 * r() - 1),
           R =
             kind === "细胞" ? 225 + Math.sin(a * 5 + t) * 12 : r() * 125 + 130;
         let x = Math.cos(a) * Math.sin(lat) * R,
           y = Math.cos(lat) * R,
           z = Math.sin(a) * Math.sin(lat);
-        if (helix) {
-          x = Math.cos(a) * 128;
-          y = Math.floor(j / 2) * 12 - 366;
-          z = Math.sin(a);
-        }
-        if (atom) {
-          const b = ((j % 3) * Math.PI) / 3;
-          x = 235 * Math.cos(a) * Math.cos(b) - 80 * Math.sin(a) * Math.sin(b);
-          y = 235 * Math.cos(a) * Math.sin(b) + 80 * Math.sin(a) * Math.cos(b);
-        }
         if (net) {
           x *= 2.3;
           y *= 0.94;
         }
         pts.push([x, y, z]);
-        if (helix && j % 2) line(pts[j - 1][0], y, x, y, accent + "86", 2);
         if (net)
           for (let k = 0; k < j; k++) {
             const [xx, yy] = pts[k];
             if (Math.hypot(x - xx, y - yy) < 145)
               line(x, y, xx, yy, accent + "40");
           }
-        disk(
-          c,
-          x,
-          y,
-          (helix ? 6 : 2.4) * (1 + z * 0.67),
-          j % 6 ? accent : other,
-        );
+        disk(c, x, y, 2.4 * (1 + z * 0.67), j % 6 ? accent : other);
         if (j % 27 === 0) glow(x, y, 3, other);
       }
-      if (!helix && !net) glow(0, 0, atom ? 25 : 12, other);
+      if (!net) glow(0, 0, 12, other);
     }
     c.restore();
     const left = wide ? 105 : 94,
@@ -864,23 +807,30 @@ function cinema(canvas, p, t) {
       c.fillStyle = g;
       c.fillRect(0, 0, 660, 720);
     }
-    c.globalAlpha *= smooth(f * 6 + 0.05) * (1 - smooth((f - 0.8) * 5));
+    c.globalAlpha *= smooth((f - 0.035) * 5.8) * (1 - smooth((f - 0.68) * 4));
     c.translate(0, 18 * (1 - smooth(f * 5)));
     c.shadowColor = "#000";
     c.shadowBlur = 9;
+    c.letterSpacing = "3px";
     text(
       title,
       left,
       y,
-      wide ? 44 : Math.min(75, 470 / Math.max(1, title.length)),
+      wide
+        ? 42
+        : Math.min(index === 0 ? 84 : 68, 460 / Math.max(1, title.length)),
       "#fff9eb",
       wide ? 650 : 465,
     );
     if (focus && focus !== title) {
-      if (wide) text(focus, 1170, 116, 31, accent, 380, "right", "sans");
-      else {
+      c.globalAlpha *= smooth((f - 0.12) * 5);
+      c.letterSpacing = "1px";
+      if (wide) {
+        if (focus.length <= 8)
+          text(focus, 1170, 94, 25, accent, 350, "right", "sans");
+      } else {
         line(left, y + 61, left + 96 * progress, y + 61, accent, 2);
-        text(focus, left, y + 113, 37, accent, 430, "left", "sans");
+        text(focus, left, y + 113, 30, accent, 430, "left", "sans");
       }
     }
     c.restore();
@@ -891,7 +841,7 @@ function cinema(canvas, p, t) {
   if (i && u < 0.92 && p.scenes[i][3] === "俯冲") {
     c.save();
     c.globalCompositeOperation = "lighter";
-    c.globalAlpha = 0.29 * Math.sin((Math.PI * u) / 0.92);
+    c.globalAlpha = 0.14 * Math.sin((Math.PI * u) / 0.92);
     for (let j = 0; j < 180; j++) {
       const a = rand() * tau,
         d = rand() * 500 + u * 360;
@@ -910,13 +860,410 @@ function cinema(canvas, p, t) {
   vignette.addColorStop(1, "#020511a0");
   c.fillStyle = vignette;
   c.fillRect(0, 500, 1280, 220);
-  if (p.source) text(p.source, 70, 685, 15, "#c1cfdeb0", 1100, "left", "sans");
   caption(c, p.scenes[i][2], u, sec, p);
   c.globalAlpha = Math.max(
     1 - smooth(t / 0.58),
-    1 - smooth((duration(p) - t) / 0.64),
+    1 - smooth((shotStart(p, p.scenes.length) - t) / 0.64),
   );
   c.fillStyle = "#030714";
   c.fillRect(0, 0, 1280, 720);
+  c.restore();
+}
+
+// Unit sphere in camera space. Noise samples follow rotating world coordinates,
+// while the light stays fixed and the cloud layer turns at its own rate.
+let spherePass;
+function createSpherePass() {
+  const T = THREE;
+  if (!document.createElement("canvas").getContext("webgl2")) return null;
+  const renderer = new T.WebGLRenderer({
+    alpha: true,
+    premultipliedAlpha: false,
+  });
+  renderer.setSize(768, 768, false);
+  const scene = new T.Scene(),
+    camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  const random = rng(641);
+  const field = new T.DataTexture(
+    Uint8Array.from({ length: 64 ** 3 }, () => random() * 256),
+    512,
+    512,
+    T.RedFormat,
+  );
+  field.wrapS = field.wrapT = T.RepeatWrapping;
+  field.magFilter = field.minFilter = T.LinearFilter;
+  field.needsUpdate = true;
+  const uniforms = {
+    field: { value: field },
+    clock: { value: 0 },
+    offset: { value: 0 },
+    solar: { value: false },
+  };
+  const material = new T.ShaderMaterial({
+    uniforms,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `varying vec2 st; void main(){st=position.xy;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader: `
+ varying vec2 st;
+ uniform sampler2D field;
+ uniform float clock,offset;
+ uniform bool solar;
+ float noise3(vec3 v){
+   vec3 g=floor(v),f=fract(v);
+   f=f*f*(3.-2.*f);
+   vec2 uv=g.xy+f.xy+g.z*vec2(31.,83.)+.5;
+   return mix(texture2D(field,uv/512.).r,texture2D(field,(uv+vec2(31.,83.))/512.).r,f.z);
+ }
+ float fractal(vec3 v){
+   float a=.51,val=0.;
+   for(int j=0;j<7;j++){
+    val+=noise3(v)*a; v=v.yzx*2.07+vec3(7.,6.,9.);a*=.508;
+   }
+   return val;
+ }
+ mat2 turn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+ void main(){
+   vec2 p=st*1.25;
+   float r=length(p);
+   vec3 n=vec3(p,sqrt(max(0.,1.-r*r)));
+   vec3 L=normalize(vec3(-.86,.52,-.16));
+   float l=dot(L,n);
+   vec3 w=n;
+   w.xy=turn(.30)*w.xy;
+   w.xz=turn(clock*.043+offset)*w.xz;
+   vec3 color;
+   float opacity=1.-smoothstep(.996,1.003,r);
+   if(solar){
+    vec3 v=w*3.8;
+    vec3 bend=vec3(noise3(v),noise3(v.yzx),noise3(v.zxy));
+    float gas=fractal(v*3.+bend*3.+clock*.045);
+    float cells=fractal(v*24.+bend*9.-clock*.14);
+    float heat=.19+gas*.85+cells*.53-.26*pow(1.-n.z,2.);
+    float filaments=abs(fractal(v+gas+clock*.04)-.55);
+    heat-=.31*exp(-filaments*36.)+.22;
+    color=mix(vec3(.6,.06,.01),vec3(1.,.52,.075),smoothstep(.12,.62,heat));
+    color=mix(color,vec3(1.,.98,.74),smoothstep(.5,.91,heat));
+    if(r>1.){
+     float rays=fractal(vec3(p/r*23.,clock*.11)+vec3(0.,0.,r*11.));
+     opacity=exp(-(r-1.)*(18.+(1.-rays)*41.))*rays*1.7;
+     color=vec3(1.,.53,.08);
+    }
+   }else{
+    float day=smoothstep(-.15,.65,l);
+    float land=fractal(w*3.1);
+    float coast=smoothstep(.492,.52,land);
+    vec3 ocean=vec3(.022,.16,.31)+vec3(.024,.14,.16)*smoothstep(.39,.52,land);
+    vec3 rock=mix(vec3(.14,.25,.21),vec3(.52,.45,.31),smoothstep(.47,.72,land));
+    vec3 crust=mix(ocean,rock,coast);
+    float ice=smoothstep(.76,.98,abs(w.y)+land*.14);
+    crust=mix(crust,vec3(.84,.94,1.),ice);
+    vec3 q=w;q.xz=turn(.007*clock)*q.xz;
+    float swirl=fractal(q*4.);
+    q.xz=turn((swirl-.5)*1.55)*q.xz;
+    float clouds=smoothstep(.44,.71,fractal(q*vec3(6.,13.,6.)));
+    float gloss=pow(max(0.,dot(n,normalize(L+vec3(0.,0.,1.)))),38.);
+    float rim=pow(1.-n.z,3.);
+    float towns=pow(noise3(w*232.),7.)*smoothstep(.49,.5,land)*(1.-smoothstep(.50,.57,land));
+    color=mix(vec3(.006,.021,.052)+vec3(1.,.57,.19)*towns*2.,crust*1.4,day);
+    color+=gloss*(1.-coast)*.35;
+    color=mix(color,vec3(.045,.069,.12)+day*vec3(.96,.93,.91),clouds);
+    color+=vec3(.18,.45,.78)*rim*(.2+day)+vec3(.04,.12,.23)*day;
+    if(r>1.){
+     opacity=exp(-(r-1.)*59.)*(.23+day);
+     color=vec3(.27,.69,1.);
+    }
+   }
+   gl_FragColor=vec4(color,clamp(opacity,0.,1.));
+ }`,
+  });
+  scene.add(new T.Mesh(new T.PlaneGeometry(2, 2), material));
+  return (t, seed, solar) => {
+    uniforms.clock.value = t;
+    uniforms.offset.value = (seed % 619) / 99;
+    uniforms.solar.value = solar;
+    renderer.render(scene, camera);
+    return renderer.domElement;
+  };
+}
+function world(c, x, y, r, seed, t, solar = false) {
+  if (spherePass === undefined) spherePass = createSpherePass();
+  if (spherePass) {
+    c.drawImage(
+      spherePass(t, seed, solar),
+      x - r * 1.25,
+      y - r * 1.25,
+      r * 2.5,
+      r * 2.5,
+    );
+  } else if (solar) {
+    halo(c, x, y, r * 1.15, "#ff8238");
+    disk(c, x, y, r, "#ffb851");
+    halo(c, x - r * 0.26, y - r * 0.26, r * 0.82, "#fff9be");
+  } else c.drawImage(planetTexture(seed), x - r, y - r, r * 2, r * 2);
+}
+function endTitles(canvas, p, u) {
+  const c = canvas.getContext("2d"),
+    rows = citations(p);
+  const tone =
+    p.theme === 7 ? "#b0d9ff" : p.theme === 9 ? "#83ead2" : "#e6c493";
+  c.save();
+  c.scale(canvas.width / 1280, canvas.height / 720);
+  c.fillStyle = "#030714";
+  c.fillRect(0, 0, 1280, 720);
+  c.globalAlpha = smooth(u / 0.48) * smooth((p.endSeconds - u) / 0.48);
+  const random = rng(p.director.seed);
+  halo(c, 1020, 160, 660, tone, 0.1);
+  for (let j = 0; j < 135; j++)
+    disk(
+      c,
+      random() * 1280,
+      random() * 720 - u * 2,
+      random() * 1.4,
+      tone + "62",
+    );
+  c.save();
+  c.translate(1070, 355);
+  c.rotate(-0.55 + 0.014 * u);
+  for (let j = 0; j < 7; j++) {
+    c.beginPath();
+    c.ellipse(0, 0, 240 + j * 36, 420 + j * 18, j * 0.06, 0, tau);
+    c.strokeStyle = tone + "20";
+    c.stroke();
+  }
+  c.restore();
+  const lines = [];
+  c.font = '27px "Microsoft YaHei",sans-serif';
+  for (const [i, row] of rows.entries()) {
+    let buffer = "",
+      first = true;
+    for (const ch of row) {
+      if (c.measureText(buffer + ch).width > 928) {
+        lines.push([first ? i + 1 : 0, buffer]);
+        first = false;
+        buffer = "";
+      }
+      buffer += ch;
+    }
+    lines.push([first ? i + 1 : 0, buffer]);
+  }
+  const top = 345 - lines.length * 19;
+  c.translate(0, (1 - smooth(u / 0.8)) * 14);
+  c.fillStyle = tone;
+  c.font = "600 40px SimSun,serif";
+  c.fillText("资料与信息来源", 128, top - 52);
+  c.fillStyle = tone;
+  c.fillRect(130, top - 17, 86 * smooth(u / 0.86), 2);
+  lines.forEach(([n, str], i) => {
+    const y = top + 44 + i * 38;
+    c.save();
+    c.globalAlpha *= smooth((u - 0.12 - i * 0.033) / 0.45);
+    if (n) {
+      c.fillStyle = tone;
+      c.font = "22px Georgia,serif";
+      c.fillText(String(n).padStart(2, "0"), 130, y);
+    }
+    c.font = '27px "Microsoft YaHei",sans-serif';
+    c.fillStyle = "#f2f5fc";
+    c.fillText(str, 190, y, 940);
+    c.restore();
+  });
+  c.restore();
+}
+
+function spiralDisk(c, seed, t, index) {
+  const arm = surface("spiral" + seed, 1400, 1400, (b) => {
+    const r = rng(seed),
+      normal = () => r() + r() + r() + r() - 2;
+    b.translate(700, 700);
+    b.globalCompositeOperation = "lighter";
+    for (let j = 0; j < 59000; j++) {
+      const d = 600 * r() ** 0.83,
+        angle =
+          (j % 2) * Math.PI +
+          Math.log(1 + d / 150) * 4.48 +
+          normal() * (0.21 + d * 0.00055);
+      const x = Math.cos(angle) * d + normal() * 17,
+        y = Math.sin(angle) * d + normal() * 17;
+      const fade = smooth((610 - d) / 180);
+      const color =
+        d < 122
+          ? "#ffdb9f"
+          : j % 12 === 0
+            ? "#ff819d"
+            : j % 3
+              ? "#649ce0"
+              : "#b2edff";
+      if (j % 7 === 0) halo(b, x, y, 7 + r() * 36, color, 0.012 * fade);
+      b.globalAlpha = fade * (0.13 + r() * 0.6);
+      disk(b, x, y, 0.29 + r() ** 5 * 1.5, color);
+      b.globalAlpha = 1;
+    }
+    halo(b, 0, 0, 310, "#ffd6aa", 0.5);
+    halo(b, 0, 0, 134, "#ffc385", 0.66);
+    halo(b, 0, 0, 52, "#fffbd4", 0.82);
+  });
+  c.save();
+  c.rotate(((index % 4) - 1.5) * 0.35);
+  c.scale(1, 0.5 + (index % 3) * 0.12);
+  c.rotate(t * 0.036);
+  c.drawImage(arm, -685, -685, 1370, 1370);
+  const r = rng(seed + 5);
+  for (let n = 0; n < 440; n++) {
+    const d = r() * 520,
+      a = (t * 18) / (d + 80) + r() * tau;
+    disk(c, d * Math.cos(a), d * Math.sin(a), r() * 1.5 + 0.27, "#fff6dac7");
+  }
+  c.restore();
+  halo(c, 0, 0, 102, "#ffdfba", 0.52);
+  flare(c, 0, 0, 8, "#ffe6c8");
+}
+function brassBalance(c, f, data) {
+  const metal = (x, y, w, h, round = 4) => {
+    const g = c.createLinearGradient(
+      x,
+      y,
+      w < h ? x + w : x,
+      w < h ? y : y + h,
+    );
+    for (const [at, col] of [
+      [0, "#623922"],
+      [0.15, "#dda862"],
+      [0.38, "#fff3c6"],
+      [0.53, "#deac67"],
+      [0.86, "#815033"],
+      [1, "#ffdb96"],
+    ])
+      g.addColorStop(at, col);
+    c.fillStyle = g;
+    c.beginPath();
+    c.roundRect(x, y, w, h, round);
+    c.fill();
+  };
+  const last = data ? data.b.values.at(-1) - data.a.values.at(-1) : 1;
+  const angle =
+    Math.sign(last) * (0.17 - 0.38 * Math.exp(-4 * f) * Math.cos(f * 10));
+  halo(c, 30, -50, 375, "#edb877", 0.11);
+  metal(-12, -165, 24, 372);
+  for (const [w, y] of [
+    [120, 214],
+    [93, 200],
+    [55, 188],
+    [32, 176],
+    [26, -128],
+    [23, -150],
+  ])
+    metal(-w, y, w * 2, 16);
+  metal(-17, -187, 34, 35, 16);
+  c.save();
+  c.translate(0, -104);
+  c.rotate(angle);
+  metal(-236, -7, 472, 14);
+  metal(-22, -22, 44, 44, 22);
+  disk(c, 0, 0, 13, "#462f24");
+  disk(c, 0, 0, 7, "#ffda93");
+  for (const side of [-1, 1]) {
+    c.save();
+    c.translate(225 * side, 0);
+    c.rotate(-angle + 0.045 * Math.sin(15 * f) * Math.exp(-3 * f));
+    metal(-11, -11, 22, 22, 11);
+    for (const dx of [-92, 0, 92]) {
+      c.strokeStyle = dx ? "#edc28e" : "#a57954";
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(0, 4);
+      c.lineTo(dx, 177);
+      c.stroke();
+    }
+    if (data) {
+      const item = side < 0 ? data.a : data.b;
+      c.font = "600 23px Microsoft YaHei";
+      c.textAlign = "center";
+      c.shadowColor = "#020205";
+      c.shadowBlur = 8;
+      c.fillStyle = "#fff5dc";
+      c.fillText(item.name, 0, 121, 126);
+      c.fillText(item.values.at(-1) + data.unit, 0, 156, 154);
+      c.shadowBlur = 0;
+    }
+    const g = c.createLinearGradient(-94, 0, 92, 0);
+    g.addColorStop(0, "#885331");
+    g.addColorStop(0.32, "#f7cf90");
+    g.addColorStop(0.5, "#936342");
+    g.addColorStop(1, "#55311f");
+    c.beginPath();
+    c.ellipse(0, 177, 96, 39, 0, 0, Math.PI);
+    c.fillStyle = g;
+    c.fill();
+    metal(-99, 173, 198, 9);
+    flare(c, -51, 175, 3, "#ffdda3");
+    c.restore();
+  }
+  c.restore();
+}
+function molecule(c, helix, s) {
+  const particles = [];
+  const add = (x, y, z, w, warm) => particles.push({ x, y, z, w, warm });
+  if (helix) {
+    c.rotate(-0.53);
+    for (let j = 0; j < 51; j++) {
+      const a = j * 0.196 + s * 0.85,
+        x = 122 * Math.cos(a),
+        y = (j - 25) * 15,
+        z = Math.sin(a);
+      for (let k = 0; k <= 14; k++) {
+        const b = k / 7 - 1;
+        add(x * b, y, z * b, k === 0 || k === 14 ? 10 : 5, k > 7);
+      }
+    }
+  } else {
+    for (let j = 0; j < 60; j++) {
+      const a = j * 2.4 + s * 0.32,
+        h = 1 - j / 30,
+        d = Math.sqrt(1 - h * h);
+      add(Math.cos(a) * d * 40, h * 40, Math.sin(a) * d * 0.6, 13, j % 2);
+    }
+    for (let j = 0; j < 3; j++) {
+      const tilt = (j * Math.PI) / 3 + 0.16 * Math.cos(s);
+      for (let k = 0; k < 128; k++) {
+        const a = (k * tau) / 128 + s * (j % 2 ? -1 : 1) * 1.25,
+          x = Math.cos(a) * 235,
+          y = Math.sin(a) * 76;
+        add(
+          x * Math.cos(tilt) - y * Math.sin(tilt),
+          x * Math.sin(tilt) + y * Math.cos(tilt),
+          Math.sin(a),
+          k === 0 ? 11 : 1.2,
+          k === 0,
+        );
+      }
+    }
+  }
+  particles.sort((a, b) => a.z - b.z);
+  c.save();
+  const alpha = c.globalAlpha;
+  for (const { x, y, z, w, warm } of particles) {
+    const d = 1 / (1 - 0.17 * z),
+      rad = w * d,
+      xx = x * d,
+      yy = y * d;
+    const tone = warm ? "#ffb280" : "#72eedc";
+    c.globalAlpha = alpha * (0.67 + 0.33 * z);
+    if (w < 2) {
+      disk(c, xx, yy, rad, tone);
+      continue;
+    }
+    const sprite = surface("bead" + tone, 96, 96, (b) => {
+      halo(b, 48, 48, 47, tone, 0.25);
+      const g = b.createRadialGradient(39, 35, 1, 48, 48, 24);
+      g.addColorStop(0, "#ffffff");
+      g.addColorStop(0.16, tone);
+      g.addColorStop(0.58, warm ? "#a54a26" : "#177f89");
+      g.addColorStop(0.89, "#0b2231");
+      g.addColorStop(1, tone);
+      disk(b, 48, 48, 24, g);
+    });
+    c.drawImage(sprite, xx - 2 * rad, yy - 2 * rad, rad * 4, rad * 4);
+  }
   c.restore();
 }

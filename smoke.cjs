@@ -114,18 +114,75 @@ const path = require("node:path");
           times: [6],
         };
         frame(canvas, project, 3);
+        if (kind === "拱门") {
+          const pixels = canvas
+            .getContext("2d")
+            .getImageData(0, 0, 480, 270).data;
+          function tint(x) {
+            let sum = 0;
+            for (let row = 70; row < 126; row++)
+              for (let col = x; col < x + 80; col++) {
+                const i = (row * 480 + col) * 4;
+                sum += pixels[i] - pixels[i + 1];
+              }
+            return sum / (56 * 80);
+          }
+          if (tint(96) < 15 || tint(302) > -15)
+            throw Error("立体场景左右两组模型未完整入镜");
+        }
       }
+      const context = canvas.getContext("2d"),
+        labels = [];
+      const paint = context.fillText.bind(context);
+      context.fillText = (value, ...args) => {
+        labels.push(String(value));
+        paint(value, ...args);
+      };
+      const multi = scheduleCredits({
+        ...draft,
+        endSeconds: undefined,
+        source: "来源甲\n来源乙\n来源甲",
+        times: [...lengths],
+      });
+      frame(canvas, multi, 3);
+      const bodyClean = !labels.some((s) => s.includes("来源"));
+      labels.length = 0;
+      frame(canvas, multi, 88);
+      const creditsOnly =
+        labels.includes("来源甲") &&
+        labels.includes("来源乙") &&
+        !labels.includes(multi.scenes.at(-1)[2]);
+      const empty = scheduleCredits({
+        ...draft,
+        endSeconds: undefined,
+        source: "",
+        times: [...lengths],
+      });
+      const old = scheduleCredits({
+        ...draft,
+        endSeconds: undefined,
+        times: [...lengths],
+        sound: { voice: "/voice0.mp3" },
+      });
       return [
+        bodyClean,
+        creditsOnly,
+        multi.endSeconds,
+        duration(multi),
+        empty.endSeconds,
+        duration(old),
         lengths.reduce((a, b) => a + b, 0),
         atShot(draft, draft.times[0]),
       ];
     });
-    assert.deepEqual(check, [90, 1]);
+    assert.deepEqual(check, [true, true, 5, 90, 0, 94, 90, 1]);
     await p.click("#close");
     assert.equal(await p.locator("article").count(), 2);
     await p.locator("article").first().click();
-    assert.equal(await p.locator(".cutstrip button").count(), 15);
+    assert.equal(await p.locator(".cutstrip button").count(), 16);
     await p.click("#mp4:enabled", { trial: true });
+    await p.getByText("片尾来源", { exact: true }).click();
+    assert.equal(await p.inputValue("#seek"), "87");
     await p.click("#edit");
     await p.selectOption("#scene", { index: 3 });
     await p.selectOption("#movement", "环绕");
