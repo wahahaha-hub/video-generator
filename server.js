@@ -8,9 +8,20 @@ const db = fs.existsSync(file)
   ? JSON.parse(fs.readFileSync(file, "utf8"))
   : { projects: null, pages: {} };
 const save = () => fs.writeFileSync(file, JSON.stringify(db));
+if (db.projects === null) {
+  db.projects = require("./examples.json").map((draft, index) => ({
+    ...draft,
+    id: crypto.randomUUID(),
+    date: Date.now() - index * 60000,
+  }));
+  save();
+}
 const token = crypto.randomUUID();
 const sound = require("./sound.cjs");
+const director = require("./director.cjs");
 const assets = {
+  "/workflow.js": "public/workflow.js",
+  "/cinema.js": "public/cinema.js",
   "/sound.js": "public/sound.js",
   ...Object.fromEntries(
     [0, 1, 2, 3].map((i) => [
@@ -95,9 +106,8 @@ http
           projects: db.projects,
           sound: sound.ready,
           token,
-          model: env.MODEL || "gpt-4o-mini",
-          ready: !!env.API_KEY,
-          base: env.BASE_URL || "https://api.openai.com/v1",
+          model: director.name,
+          ready: director.ready(),
         });
       if (req.method !== "POST" || req.headers["x-token"] !== token)
         return json("请刷新页面", 403);
@@ -109,49 +119,21 @@ http
         if (body.length > 2000000) throw Error("数据过大");
       }
       const d = JSON.parse(body);
-      if (path === "/speech" || path === "/music")
-        return json(await sound.produce(path, d));
+      if (path === "/speech") return json(await sound.produce(path, d));
       if (path === "/save") {
-        db.projects = d.projects;
+        if (!Array.isArray(d.projects) || !d.projects[0]?.id)
+          throw Error("缺少作品");
+        const latest = d.projects[0];
+        db.projects = [
+          latest,
+          ...(db.projects || []).filter((x) => x.id !== latest.id),
+        ];
         if (d.publish) db.pages[d.publish.id] = d.publish;
         if (d.offline) delete db.pages[d.offline];
         save();
         return json(true);
       }
-      if (path === "/generate") {
-        const key = d.key || env.API_KEY;
-        if (
-          !key ||
-          (!d.key && d.base !== (env.BASE_URL || "https://api.openai.com/v1"))
-        )
-          throw Error("请配置对应接口的密钥");
-        const r = await fetch(d.base.replace(/\/$/, "") + "/chat/completions", {
-          method: "POST",
-          headers: {
-            Authorization: "Bearer " + key,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: d.model,
-            messages: [
-              {
-                role: "system",
-                content:
-                  "你是短视频导演。仅输出 HTML 分镜，严格生成 " +
-                  Number(d.count) +
-                  " 个 <section><small>英文栏目名</small><h1>中文短标题</h1><p>具体文案</p></section>。标题最多9字，英文栏目名20字符内，文案最多32字。首屏点题，后续有具体信息和连贯叙事，末屏收束。禁止脚本、样式、其他标签。" +
-                  (d.studio
-                    ? "用双对象对比叙事。small 改成 镜头|左对象|右对象|左值|右值 。镜头从门、楼、人、柱中选择，门开篇收束，楼展示规模，人展示人数（各为100以内整数），柱比较数量。对象各4字内，数值最多5字符，可含单位。只用用户给出的数字及其推算，禁止编造。无数据时仅用 门|左对象|右对象 。"
-                    : ""),
-              },
-              { role: "user", content: d.prompt },
-            ],
-          }),
-          signal: AbortSignal.timeout(90000),
-        });
-        if (!r.ok) throw Error("模型接口返回 " + r.status + "，请检查配置");
-        return json((await r.json()).choices[0].message.content);
-      }
+      if (path === "/generate") return json(await director.direct(d));
       json(null, 404);
     } catch (e) {
       json(e.message, 400);

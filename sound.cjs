@@ -3,13 +3,10 @@
   { spawn } = require("node:child_process");
 const cache = "audio-cache/";
 fs.mkdirSync(cache, { recursive: true });
-const python = process.env.MUSIC_PYTHON || "";
-const model = process.env.MUSIC_MODEL || "musicgen-small";
 const ready = {
   voice: fs.existsSync(
     (process.env.KOKORO_DIR || "kokoro-multi-lang-v1_1") + "/model.onnx",
   ),
-  music: fs.existsSync(model + "/model.safetensors") && fs.existsSync(python),
 };
 let pending = Promise.resolve();
 function run(exe, args, input) {
@@ -35,7 +32,7 @@ function run(exe, args, input) {
               match
                 ? "第 " +
                     match[1] +
-                    " 镜文案较长，请缩短文案或把每镜时长调到 " +
+                    " 镜文案较长，请缩短文案或把本镜时长调到 " +
                     match[2] +
                     " 秒"
                 : "音频生成失败，请检查模型和 FFmpeg",
@@ -48,24 +45,16 @@ function run(exe, args, input) {
   return work;
 }
 async function produce(path, d) {
-  if (path === "/music") {
-    if (
-      !ready.music ||
-      typeof d.prompt !== "string" ||
-      !d.prompt.trim() ||
-      d.prompt.length > 350
-    )
-      throw Error("请检查 MusicGen 配置和提示词");
-    const file = crypto.randomUUID() + ".wav";
-    await run(python, ["musicgen.py", model, cache + file], d.prompt);
-    return file;
-  }
-  const { lines, sid, sec, speed } = d;
+  const { lines, sid, sec, speed, times } = d;
   if (
     !ready.voice ||
     !Array.isArray(lines) ||
+    (times !== undefined &&
+      (!Array.isArray(times) ||
+        times.length !== lines.length ||
+        times.some((v) => !Number.isInteger(v) || v < 2 || v > 30))) ||
     lines.length < 1 ||
-    lines.length > 12 ||
+    lines.length > 24 ||
     lines.some((x) => typeof x !== "string" || !x.trim() || x.length > 100) ||
     !Number.isInteger(sec) ||
     sec < 2 ||
@@ -78,7 +67,7 @@ async function produce(path, d) {
     speed > 1.3
   )
     throw Error("请检查语音模型、语速和文案");
-  const text = JSON.stringify({ lines, sid, sec, speed });
+  const text = JSON.stringify({ lines, sid, sec, speed, times });
   const file = crypto.createHash("sha256").update(text).digest("hex") + ".mp3";
   if (!fs.existsSync(cache + file))
     await run(process.execPath, ["voice.cjs", cache + file], text);

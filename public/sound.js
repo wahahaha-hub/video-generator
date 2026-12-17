@@ -1,5 +1,7 @@
 ﻿const scores = ["微光 · 科普", "脉冲 · 科技", "远山 · 舒缓", "午后 · 轻快"];
 function soundSettings(p) {
+  if (p.sound?.label?.includes("MusicGen"))
+    return { ...p.sound, label: "", music: "" };
   const i = voiced(p),
     demo = p.theme < 6 && p.name === examples[p.theme][0];
   return (
@@ -113,7 +115,12 @@ function soundEditor(p) {
   const lines = () =>
     p.scenes.map((scene) => scene[2].trim() || scene[1].trim());
   const fingerprint = () =>
-    JSON.stringify([s.sid, s.speed, Number($("#len").value), lines()]);
+    JSON.stringify([
+      s.sid,
+      s.speed,
+      p.times || Number($("#len").value),
+      lines(),
+    ]);
   let key = fingerprint();
   const pane = document.createElement("section");
   pane.className = "sound";
@@ -142,9 +149,7 @@ function soundEditor(p) {
     '</select></div><button id="listen">试听音乐</button><button id="import">导入音频</button></div>' +
     '<input id="song" hidden type="file" accept=".mp3,.wav"><label>音乐音量 <output id="levelValue"></output></label><input id="level" type="range" min="0" max="100">' +
     '<div class="row"><label><input id="duck" type="checkbox"> 旁白时压低音乐</label><label><input id="fade" type="checkbox"> 淡入淡出</label></div>' +
-    "<details><summary>本地 AI 作曲 · MusicGen Small</summary><p>模型权重限非商用。生成约 20 秒音乐，自动循环。" +
-    (state.sound.music ? "" : "未检测到本地模型或 Python 环境。") +
-    '</p><input id="musicPrompt" maxlength="350" value="instrumental documentary, warm piano, gentle synth, soft drums, no vocals"><button id="compose">生成并试听</button></details><small id="status"></small>';
+    '<small id="status"></small>';
   $("#save").parentNode.before(pane);
   const el = (id) => pane.querySelector("#" + id);
   let audio,
@@ -216,7 +221,7 @@ function soundEditor(p) {
     silence();
     const ticket = seq;
     el("status").textContent = message;
-    const buttons = [el("hear"), el("compose"), el("import"), $("#save")];
+    const buttons = [el("hear"), el("import"), $("#save")];
     buttons.forEach((b) => (b.disabled = true));
     try {
       await task(() => pane.isConnected && dlg.open && seq === ticket);
@@ -224,7 +229,6 @@ function soundEditor(p) {
       if (pane.isConnected) toast(e.message);
     } finally {
       buttons.forEach((b) => (b.disabled = false));
-      el("compose").disabled = !state.sound.music;
       el("status").textContent = "";
     }
   };
@@ -235,6 +239,7 @@ function soundEditor(p) {
       (await api("speech", {
         lines: texts,
         sec: Number($("#len").value),
+        times: p.times && texts.length > 1 ? p.times : undefined,
         sid: s.sid,
         speed: s.speed,
       }))
@@ -248,16 +253,6 @@ function soundEditor(p) {
       if (active()) listen(file, false);
     });
   };
-  el("compose").disabled = !state.sound.music;
-  el("compose").onclick = () =>
-    busy("正在本地作曲，可能需要几分钟…", async (active) => {
-      const file =
-        "/audio/" + (await api("music", { prompt: el("musicPrompt").value }));
-      if (active()) {
-        add(file, (s.label = "MusicGen · 非商用"));
-        listen(file, true);
-      }
-    });
   el("import").onclick = () => el("song").click();
   el("song").onchange = () =>
     busy("正在导入…", async (active) => {

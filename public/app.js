@@ -1,4 +1,4 @@
-﻿const $ = (q) => document.querySelector(q),
+const $ = (q) => document.querySelector(q),
   main = $("main"),
   dlg = $("dialog");
 const icon = (n) => '<i data-lucide="' + n + '"></i>',
@@ -12,13 +12,12 @@ const time = (s) =>
   String(Math.floor(s / 60)).padStart(2, "0") +
   ":" +
   String(Math.floor(s % 60)).padStart(2, "0");
-const duration = (p) => p.sec * p.scenes.length;
+const duration = (p) => shotStart(p, p.scenes.length);
 let state,
   items,
   tab = 0,
   list = false,
   pub = false,
-  config,
   timer,
   stop = () => {};
 function toast(msg) {
@@ -112,16 +111,6 @@ const examples = [
     "重组|用新组合打破惯性",
   ],
 ];
-function initial() {
-  return examples.map(([name, tag, desc, ...rest], theme) => ({
-    name,
-    id: crypto.randomUUID(),
-    theme,
-    sec: [6, 8, 5, 6, 10, 5][theme],
-    date: Date.now() - [5, 36, 125, 350, 1500, 2800][theme] * 60000,
-    scenes: [[tag, name, desc], ...rest.map((s) => [tag, ...s.split("|")])],
-  }));
-}
 function age(date) {
   let m = Math.floor((Date.now() - date) / 60000);
   return m < 1
@@ -138,13 +127,13 @@ function render() {
   main.innerHTML =
     (pub
       ? ""
-      : '<section class="hero"><h1>AI 视频创作工作台</h1><p>输入你的想法，让 AI 生成精美的动态视频</p><button class="primary" id="create">' +
+      : '<section class="hero"><h1>AI 视频创作工作台</h1><p>从一个问题出发，让 AI 编排叙事、镜头、配乐与字幕</p><button class="primary" id="create">' +
         icon("plus") +
         "新建视频</button></section>") +
     '<div class="bar"><h2>' +
     (pub ? "发布管理" : "我的作品") +
     " <small>" +
-    items.filter((p) => !pub || p.live).length +
+    items.filter((p) => (pub ? p.live : p.director)).length +
     '</small></h2><div class="row"><div class="search">' +
     icon("search") +
     '<input id="find" placeholder="搜索作品" type="search"></div><div class="switch">' +
@@ -164,7 +153,7 @@ function render() {
     (pub
       ? ""
       : '<div class="bar"><div class="tabs">' +
-        ["全部", "草稿", "已发布"]
+        ["全部", "草稿", "已发布", "历史作品"]
           .map(
             (n, i) =>
               '<button class="' +
@@ -204,7 +193,13 @@ function cards() {
   wrap.className = list ? "list" : "grid";
   wrap.innerHTML = "";
   const projects = items
-    .filter((p) => (pub ? p.live : !tab || !!p.live === (tab === 2)))
+    .filter((p) =>
+      pub
+        ? p.live
+        : tab === 3
+          ? !p.director
+          : !!p.director && (!tab || !!p.live === (tab === 2)),
+    )
     .map((p) => (pub ? p.live : p))
     .filter((p) =>
       p.name.toLowerCase().includes($("#find").value.trim().toLowerCase()),
@@ -217,7 +212,7 @@ function cards() {
       "<p>" +
       (pub && !$("#find").value
         ? "暂无发布记录，在作品预览中点击发布即可生成链接。"
-        : "没有符合条件的作品") +
+        : "暂无作品，请新建 AI 视频或查看历史作品") +
       "</p>";
   for (const p of projects) {
     const el = document.createElement("article"),
@@ -238,7 +233,11 @@ function cards() {
       icon("ellipsis") +
       "</button></div>";
     wrap.append(el);
-    frame(el.querySelector("canvas"), p, p.theme === 6 ? 1.6 : 1);
+    frame(
+      el.querySelector("canvas"),
+      p,
+      p.director ? p.times[0] * 0.58 : p.theme === 6 ? 1.6 : 1,
+    );
     el.onclick = () => preview(p);
     el.querySelector("button").onclick = (e) => {
       e.stopPropagation();
@@ -252,13 +251,17 @@ function cards() {
         ? { 分享链接: () => share(p), 取消发布: () => offline(p) }
         : {
             编辑分镜: () => edit(p),
-            复制作品: () =>
-              edit({
-                ...p,
-                name: p.name + " 副本",
-                id: crypto.randomUUID(),
-                live: null,
-              }),
+            ...(p.director
+              ? {
+                  复制作品: () =>
+                    edit({
+                      ...p,
+                      name: p.name + " 副本",
+                      id: crypto.randomUUID(),
+                      live: null,
+                    }),
+                }
+              : {}),
             发布视频: () => publish(p),
           };
       for (const [label, fn] of Object.entries(actions)) {
@@ -281,30 +284,9 @@ function hideMenu() {
 document.addEventListener("click", hideMenu);
 async function save(p, extra = {}) {
   const next = [p, ...items.filter((x) => x.id !== p.id)];
-  await api("save", { projects: next, ...extra });
+  await api("save", { projects: [p], ...extra });
   items = next;
   render();
-}
-function settings() {
-  dialog(
-    "模型设置",
-    '<p>支持兼容 Chat Completions 的文本模型。密钥仅在当前页面使用，也可在服务端配置。</p><label>接口地址</label><input id="base" value="' +
-      esc(config.base) +
-      '"><label>模型名称</label><input id="model" value="' +
-      esc(config.model) +
-      '"><label>API 密钥</label><input type="password" id="key" placeholder="' +
-      (state.ready ? "已配置服务端密钥" : "未配置，默认使用本地模板") +
-      '"><div class="bar"><small>刷新页面后恢复服务端设置</small><button class="primary" id="ok">应用设置</button></div>',
-  );
-  $("#key").value = config.key;
-  $("#ok").onclick = () => {
-    config = {
-      base: $("#base").value.trim(),
-      model: $("#model").value.trim(),
-      key: $("#key").value.trim(),
-    };
-    dlg.close();
-  };
 }
 const styles = (i) =>
   '<select id="theme">' +
@@ -315,115 +297,6 @@ const styles = (i) =>
     )
     .join("") +
   "</select>";
-function create() {
-  const ai = config.key || state.ready;
-  dialog(
-    "新建视频",
-    '<label>创作内容</label><textarea maxlength="1500" id="idea" placeholder="第一行填写主题，后续每行写一个分镜，例如&#10;春日旅行&#10;清晨出发，沿着小径走进山林&#10;日落之前，在山顶看云海"></textarea><div class="row"><div><label>视觉风格</label>' +
-      styles(6) +
-      '</div><div><label>每镜时长</label><select id="sec"><option value="5">5 秒</option><option value="8">8 秒</option><option value="10">10 秒</option></select></div></div><label>生成方式</label><select id="mode"><option ' +
-      (!ai ? "disabled" : "") +
-      ">AI 分镜 · " +
-      esc(config.model) +
-      (ai ? "" : "（需配置密钥）") +
-      "</option><option " +
-      (!ai ? "selected" : "") +
-      '>本地模板 · 按内容拆分</option></select><div class="bar"><small>横屏 16:9 · 可继续编辑分镜</small><button class="primary" id="go">' +
-      icon("sparkles") +
-      "生成视频</button></div>",
-  );
-  const idea = $("#idea"),
-    original = idea.placeholder;
-  function hint() {
-    idea.placeholder =
-      $("#theme").selectedIndex !== 6
-        ? original
-        : $("#mode").selectedIndex
-          ? "每行一镜，格式为 镜头|左名|右名|左值|右值|标题|旁白文案。例如\n楼|甲公司|乙公司|20|10|岗位数量|甲的岗位多一倍\n人|甲公司|乙公司|80|20|报名人数|看看有多少人报名"
-          : "提供两个比较对象、数字和单位，例如甲有20个岗位、80人报名，乙有10个岗位、20人报名。比较入选概率。";
-  }
-  $("#theme").onchange = $("#mode").onchange = hint;
-  hint();
-  const btn = $("#go");
-  btn.onclick = async () => {
-    const prompt = $("#idea").value.trim(),
-      theme = $("#theme").selectedIndex,
-      sec = +$("#sec").value;
-    if (!prompt) return toast("请填写创作内容");
-    btn.disabled = true;
-    btn.textContent = "生成中…";
-    try {
-      let scenes = [];
-      if (!$("#mode").selectedIndex) {
-        const html = await api("generate", {
-          ...config,
-          prompt,
-          studio: theme === 6,
-          count: theme === 6 ? 6 : 4,
-        });
-        const tpl = document.createElement("template");
-        tpl.innerHTML = html;
-        scenes = [...tpl.content.querySelectorAll("section")]
-          .slice(0, 12)
-          .map((s) =>
-            ["small", "h1", "p"].map(
-              (q, i) =>
-                s
-                  .querySelector(q)
-                  ?.textContent.trim()
-                  .slice(0, [36, 10, 36][i]) || "",
-            ),
-          )
-          .filter((s) => s[1]);
-        if (!scenes.length) throw Error("模型未返回有效分镜，请重试");
-      } else {
-        if (theme === 6 && prompt.includes("|")) {
-          scenes = prompt.split(/\n+/).map((line) => {
-            const fields = line.trim().split("|");
-            if (
-              fields.length !== 7 ||
-              !fields[5] ||
-              !["门", "人", "楼", "柱"].includes(fields[0])
-            )
-              throw Error("请按示例填写七个字段，使用半角竖线分隔");
-            return [
-              fields.slice(0, 5).join("|"),
-              fields[5].slice(0, 10),
-              fields[6].slice(0, 36),
-            ];
-          });
-          if (scenes.length > 12) throw Error("最多支持12镜");
-        } else {
-          const lines = prompt
-            .split(/[\n。！？]+/)
-            .map((x) => x.trim())
-            .filter(Boolean)
-            .flatMap((x) => x.match(/.{1,36}/gu) || []);
-          if (!lines.length || lines.length > 12)
-            throw Error("本地模板支持 1 到 12 个分镜，请调整内容");
-          scenes = lines.map((s, i) => [
-            theme === 6 ? "门|观点一|观点二" : examples[theme][1],
-            Array.from(s).slice(0, 9).join(""),
-            Array.from(s).slice(9).join(""),
-          ]);
-        }
-      }
-      if (dlg.open && btn.isConnected)
-        edit({
-          id: crypto.randomUUID(),
-          name: scenes[0][1],
-          theme,
-          sec,
-          scenes,
-        });
-    } catch (e) {
-      toast(e.message);
-      btn.disabled = false;
-      btn.textContent = "重新生成";
-    }
-  };
-}
-
 function edit(source) {
   const p = structuredClone(source);
   dialog(
@@ -434,22 +307,39 @@ function edit(source) {
       styles(p.theme) +
       '</div><div><label>每镜秒数</label><input id="len" type="number" min="2" max="30" value="' +
       p.sec +
-      '"></div></div><div class="row controls"><select id="scene"></select><button id="add">＋ 添加分镜</button><button id="less">移除当前镜</button></div><div class="row"><input id="tag" maxlength="36" placeholder="栏目"><input id="title" maxlength="10" placeholder="标题"></div><input style="margin-top:8px" id="desc" maxlength="36" placeholder="补充文案"><div class="bar"><small>保存后可预览完整动画</small><button class="primary" id="save">保存并预览</button></div>',
+      '"></div></div><div class="row controls"><select id="scene"></select><button id="add">＋ 添加分镜</button><button id="less">移除当前镜</button></div><div class="row"><input id="tag" maxlength="36" placeholder="栏目"><input id="title" maxlength="14" placeholder="标题"></div><input style="margin-top:8px" id="desc" maxlength="38" placeholder="补充文案"><div class="bar"><small>保存后可预览完整动画</small><button class="primary" id="save">保存并预览</button></div>',
     640,
   );
   const help = document.createElement("p");
+  if (p.director) filmControls(p, () => draw());
+  else
+    for (const opt of Array.from($("#theme").options).slice(7))
+      opt.disabled = true;
   $("#desc").after(help);
   const draw = () => {
+    if (p.director) $("#movement").value = p.scenes[index][3];
     help.textContent =
-      p.theme === 6
+      !p.director && p.theme === 6
         ? "左侧填写 镜头|左名称|右名称|左值|右值，例如 人|甲公司|乙公司|80|20。镜头可填门、楼、人、柱。人数上限各 100。"
         : "";
-    frame($("dialog canvas"), p, index * p.sec + 1.6);
+    frame(
+      $("dialog canvas"),
+      p,
+      shotStart(p, index) + (p.times?.[index] || p.sec) * 0.6,
+    );
   };
   let index = 0;
   const fields = ["#tag", "#title", "#desc"];
   function show(i) {
     index = i;
+    if (p.director) {
+      $("#focus").value = p.scenes[index][4];
+      $("#focus").oninput = (e) => {
+        p.scenes[index][4] = e.target.value;
+        draw();
+      };
+    }
+    if (p.times) $("#len").value = p.times[i];
     $("#scene").innerHTML = p.scenes
       .map((_, j) => "<option>分镜 " + (j + 1) + "</option>")
       .join("");
@@ -461,10 +351,20 @@ function edit(source) {
         draw();
       };
     });
-    $("#less").disabled = p.scenes.length === 1;
-    $("#add").disabled = p.scenes.length >= 12;
+    $("#less").disabled = p.director || p.scenes.length === 1;
+    $("#add").disabled = p.director || p.scenes.length >= 12;
     draw();
   }
+  if (p.director)
+    $("#movement").onchange = (e) => {
+      p.scenes[index][3] = e.target.value;
+      draw();
+    };
+  if (p.times)
+    $("#len").oninput = (e) => {
+      if (e.target.checkValidity() && +e.target.value >= 2)
+        p.times[index] = +e.target.value;
+    };
   show(0);
   $("#scene").onchange = (e) => show(e.target.selectedIndex);
   $("#theme").onchange = (e) => {
@@ -483,10 +383,11 @@ function edit(source) {
   const saveButton = $("#save");
   saveButton.onclick = async () => {
     p.name = $("#name").value.trim();
-    p.sec = +$("#len").value;
+    if (!p.times) p.sec = +$("#len").value;
     if (
       !p.name ||
       p.scenes.some((s) => !s[1].trim()) ||
+      !$("#len").value ||
       p.sec < 2 ||
       !$("#len").checkValidity()
     )
@@ -497,7 +398,7 @@ function edit(source) {
       await prepare();
       if (!saveButton.isConnected || !dlg.open) return;
       p.date = Date.now();
-      tab = 0;
+      tab = p.director ? 0 : 3;
       await save(p);
       if (saveButton.isConnected && dlg.open) preview(p);
     } catch (e) {
@@ -539,6 +440,24 @@ function preview(p) {
     $("#edit").onclick = () => edit(p);
     $("#publish").onclick = () => publish(p);
   }
+  if (p.director) {
+    const strip = document.createElement("div");
+    strip.className = "cutstrip";
+    const seek = $("#seek");
+    p.scenes.forEach(([kind, title], i) => {
+      const btn = document.createElement("button");
+      btn.title = time(shotStart(p, i)) + " · " + title;
+      btn.textContent = String(i + 1).padStart(2, "0") + " " + kind;
+      btn.onclick = () => {
+        if (!seek.disabled) {
+          seek.value = shotStart(p, i) + 0.96;
+          seek.dispatchEvent(new Event("input"));
+        }
+      };
+      strip.append(btn);
+    });
+    dlg.querySelector(".controls").after(strip);
+  }
   playback(p, dlg);
 }
 function playback(p, root) {
@@ -558,6 +477,12 @@ function playback(p, root) {
   function paint() {
     frame(canvas, p, t);
     seek.value = t;
+    if (p.director) {
+      const buttons = root.querySelectorAll(".cutstrip button");
+      buttons.forEach((b, i) =>
+        b.classList.toggle("active", i === atShot(p, t)),
+      );
+    }
     $("#clock").textContent = time(t) + " / " + time(total);
   }
   function toggle(run) {
@@ -731,13 +656,7 @@ async function init() {
     return;
   }
   state = await api("state");
-  config = { base: state.base, model: state.model, key: "" };
-  items = state.projects || initial();
-  const added = featured().filter((p) => !items.some((x) => x.id === p.id));
-  if (added.length) {
-    items.unshift(...added);
-    await api("save", { projects: items });
-  }
+  items = state.projects || [];
   $("#home").onclick = () => {
     pub = false;
     tab = 0;

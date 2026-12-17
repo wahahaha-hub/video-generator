@@ -11,3 +11,5 @@ audio-cache/
 *.tar.bz2
 musicgen-small/
 new-sound.mp4
+*.gguf
+film-demo.mp4

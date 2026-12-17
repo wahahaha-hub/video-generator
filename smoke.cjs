@@ -1,87 +1,154 @@
-﻿const { chromium } = require("playwright");
+const { chromium } = require("playwright");
 const { fork } = require("node:child_process");
 const assert = require("node:assert/strict");
-const mock = require("node:http").createServer((req, res) => {
-  req.resume();
-  res.end(
-    JSON.stringify({
-      choices: [
-        {
-          message: {
-            content:
-              "<section><small>TEST</small><h1>模型分镜</h1><p>测试文案</p></section>",
-          },
-        },
-      ],
-    }),
-  );
-});
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 (async () => {
-  const browser = await chromium.launch({ channel: "msedge" });
-  mock.listen(33212, "127.0.0.1");
-  const service = fork("./server.js", [], {
+  const b = await chromium.launch({ channel: "msedge" });
+  const child = fork("./server.js", [], {
     env: {
       ...process.env,
-      DATA_FILE: require("node:path").join(
-        require("node:os").tmpdir(),
-        crypto.randomUUID() + ".json",
-      ),
       HOST: "127.0.0.1",
       PORT: "33211",
-      BASE_URL: "http://127.0.0.1:33212",
-      API_KEY: "mock",
+      DATA_FILE: path.join(os.tmpdir(), crypto.randomUUID() + ".json"),
     },
     silent: true,
   });
+  child.stderr.pipe(process.stderr);
   try {
-    await require("node:events").once(service.stdout, "data");
-    const page = await browser.newPage({
-      viewport: { width: 1440, height: 960 },
-      deviceScaleFactor: 0.65,
+    await require("node:events").once(child.stdout, "data");
+    const p = await b.newPage({ viewport: { width: 1440, height: 920 } });
+    p.setDefaultTimeout(15000);
+    const errors = [];
+    p.on("pageerror", (e) => {
+      errors.push(e);
+      console.error(e);
     });
-    page.setDefaultTimeout(9000);
-    page.on("pageerror", console.error);
-    await page.goto("http://127.0.0.1:33211");
-    await page.waitForSelector("article");
-    await page.screenshot({ path: "preview.png" });
-    await page.click("#create");
-    await page.fill("#idea", "测试视频");
-    await page.click("#go");
-    assert.equal(await page.inputValue("#title"), "模型分镜");
-    await page.fill("#len", "2");
-    await page.click("#save");
-    for (const [selector, ext] of [
-      ["#export", "webm"],
-      ["#mp4", "mp4"],
-    ]) {
-      const dl = page.waitForEvent("download");
-      await page.click(selector);
-      const download = await dl;
-      assert.equal(await download.failure(), null);
-      assert.ok(download.suggestedFilename().endsWith("." + ext));
-      const bytes = require("node:fs").readFileSync(await download.path());
-      assert.ok(bytes.length > 1024);
-      if (ext === "mp4") assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
-      else assert.equal(bytes.readUInt32BE(), 0x1a45dfa3);
-    }
-    await page.click("#publish");
-    const url = await page.inputValue("#url");
-    const view = await browser.newPage();
+    await p.goto("http://127.0.0.1:33211");
+    await p.waitForSelector("#create");
+    await p.click("#create");
+    assert.equal(await p.inputValue("#seconds"), "90");
+    const sheet = await p.evaluate(() => {
+      const surface = document.createElement("canvas"),
+        canvas = document.createElement("canvas");
+      surface.width = 1200;
+      surface.height = 900;
+      canvas.width = 400;
+      canvas.height = 225;
+      const data = parseSeries(
+        "年份,路径甲,路径乙\n第一年,10,2\n第二年,22,16\n第三年,34,38\n第四年,46,63",
+        "万元",
+      );
+      const kinds = [
+        "星球",
+        "引力井",
+        "星系",
+        "账本",
+        "折线",
+        "城市",
+        "原子",
+        "双螺旋",
+        "波动",
+        "柱形",
+        "天平",
+        "网络",
+      ];
+      for (let i = 0; i < kinds.length; i++) {
+        const project = {
+          sec: 6,
+          scenes: [
+            [
+              kinds[i],
+              "时间的另一面",
+              "为什么光也无法逃离这片区域？",
+              "推近",
+              "宇宙深处",
+            ],
+          ],
+          theme: [7, 8, 9, 8][Math.floor(i / 3)],
+          director: { seed: 12345 },
+          data,
+        };
+        frame(canvas, project, 3.5);
+        surface
+          .getContext("2d")
+          .drawImage(canvas, (i % 3) * 400, Math.floor(i / 3) * 225);
+      }
+      return surface.toDataURL("image/jpeg", 0.95).split(",")[1];
+    });
+    fs.writeFileSync(
+      path.join(os.tmpdir(), "film-review.jpg"),
+      Buffer.from(sheet, "base64"),
+    );
+    const noFallback = await p.evaluate(async () => {
+      const r = await fetch("/music", {
+        method: "POST",
+        headers: { "X-Token": state.token },
+        body: "{}",
+      });
+      return r.status;
+    });
+    assert.equal(noFallback, 404);
+    const check = await p.evaluate(() => {
+      const draft = items[0],
+        lengths = shotLengths(draft.scenes);
+      const canvas = document.createElement("canvas");
+      canvas.width = 480;
+      canvas.height = 270;
+      for (const kind of [
+        "拱门",
+        "立楼",
+        "展台",
+        "光路",
+        "星图",
+        "恒星",
+        "星云",
+        "透镜",
+        "日食",
+        "差值",
+      ]) {
+        const project = {
+          ...items[1],
+          scenes: [[kind, "时间", "这是一条字幕。", "环绕", "关键词"]],
+          times: [6],
+        };
+        frame(canvas, project, 3);
+      }
+      return [
+        lengths.reduce((a, b) => a + b, 0),
+        atShot(draft, draft.times[0]),
+      ];
+    });
+    assert.deepEqual(check, [90, 1]);
+    await p.click("#close");
+    assert.equal(await p.locator("article").count(), 2);
+    await p.locator("article").first().click();
+    assert.equal(await p.locator(".cutstrip button").count(), 15);
+    await p.click("#mp4:enabled", { trial: true });
+    await p.click("#edit");
+    await p.selectOption("#scene", { index: 3 });
+    await p.selectOption("#movement", "环绕");
+    await p.fill("#title", "检查镜头");
+    await p.click("#save");
+    await p.click("#publish");
+    const url = await p.inputValue("#url");
+    const view = await b.newPage();
     await view.goto(url);
-    await view.waitForSelector("#play");
-    assert.equal(await view.textContent("h2"), "模型分镜");
-    await page.click("#close");
-    await page.reload();
-    await page.click("#pub");
-    await page.click("article button");
-    await page.getByText("取消发布").click();
-    await page.waitForSelector("article", { state: "detached" });
+    await view.waitForSelector("#play:enabled");
+    assert.equal(await view.locator("#seek").getAttribute("max"), "90");
+    await p.click("#close");
+    await p.reload();
+    await p.click("#pub");
+    await p.click("article button");
+    await p.getByText("取消发布").click();
+    await p.waitForSelector("article", { state: "detached" });
     await view.reload();
     await view.getByText("该作品已下线或不存在").waitFor();
-    console.log("OK");
+    assert.deepEqual(errors, []);
+    console.log("render and module checks passed");
   } finally {
-    service.kill();
-    mock.close();
-    await browser.close();
+    child.kill();
+    await b.close();
   }
 })();

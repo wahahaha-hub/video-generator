@@ -12,9 +12,13 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@node-llama-cpp/win-x64": "^3.22.4",
+    "@node-llama-cpp/win-x64-vulkan": "^3.22.4",
     "lucide": "^1.93.0",
+    "node-llama-cpp": "^3.22.4",
     "playwright": "^1.66.0",
     "sherpa-onnx-node": "^2.0.4",
+    "sherpa-onnx-win-x64": "^2.0.4",
     "three": "^0.160.1"
   }
 }

@@ -1,4 +1,4 @@
-﻿let studio;
+let studio;
 function buildStudio() {
   const T = THREE,
     renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
@@ -445,22 +445,18 @@ function buildStudio() {
     }
     print(title, 640, 72 - 25 * (1 - ease(u * 3)), 72, "#fff2af", 940, 12);
     print(
-      "假设  " + String(index + 1).padStart(2, "0") + " / " + p.scenes.length,
+      (p.director ? "" : "假设  ") +
+        String(index + 1).padStart(2, "0") +
+        " / " +
+        p.scenes.length,
       1130,
       57,
       21,
       "#6e6057",
       126,
     );
-    if (sub) {
-      c.font = 'bold 37px "Microsoft YaHei"';
-      const w = Math.min(1100, c.measureText(sub).width + 60);
-      c.fillStyle = "#271f1cee";
-      c.beginPath();
-      c.roundRect((1280 - w) / 2, 609, w, 73, 14);
-      c.fill();
-      print(sub, 640, 646, 37, "#fff", w - 44);
-    }
+    if (sub) caption(c, sub, u, p.sec, p);
+    if (p.director) return;
     c.fillStyle = "#e7aa36";
     c.fillRect(0, 713, (1280 * t) / (p.scenes.length * p.sec), 7);
     if (index < p.scenes.length - 1 && p.sec - u < 0.22) {

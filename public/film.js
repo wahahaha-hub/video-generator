@@ -6,8 +6,12 @@
   "翡翠流光",
   "蓝调海报",
   "立体数据剧场",
+  "深空观测",
+  "光影纪实",
+  "微观世界",
 ];
 function frame(canvas, p, t) {
+  if (p.director) return cinema(canvas, p, t);
   if (p.theme === 6) {
     const ctx = canvas.getContext("2d");
     ctx.save();

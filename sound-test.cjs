@@ -10,7 +10,29 @@
     await p.route("**/state", async (r) => {
       const res = await r.fetch();
       const state = await res.json();
-      await r.fulfill({ json: { ...state, projects: [] } });
+      await r.fulfill({
+        json: {
+          ...state,
+          projects: [
+            {
+              name: "配音检查",
+              id: "fixture",
+              theme: 7,
+              director: { seed: 2026 },
+              scenes: [
+                ["星球", "看见过去", "星光来自远方。", "环绕", "光年"],
+                ["星系", "星光", "看见过去。", "拉远", "过去"],
+              ],
+              times: [4, 3],
+              sec: 6,
+              date: Date.now(),
+              captionColor: "#ffffff",
+              fontSize: 38,
+              subtitles: true,
+            },
+          ],
+        },
+      });
     });
     await p.route("**/save", (r) => r.fulfill({ json: true }));
     await p.goto("http://127.0.0.1:3210");
@@ -21,10 +43,11 @@
       draft = r.request().postDataJSON().projects[0];
       return r.fulfill({ json: true });
     });
-    await p.locator("article").filter({ hasText: "岗位多" }).first().click();
+    await p.locator("article").filter({ hasText: "配音检查" }).first().click();
     await p.click("#mix");
     await p.selectOption("#speaker", "0");
     await p.fill("#len", "2");
+    await p.selectOption("#score", "/score0.mp3");
 
     await p.click("#save");
     async function check(name) {
@@ -74,7 +97,7 @@
     await check("music");
     await p.click("#mix");
     await p.selectOption("#speaker", "7");
-    for (let i = 0; i < 5; i++) await p.click("#less");
+
     await p.fill("#len", "5");
     await p.fill("#desc", "一起来看看。");
     await p.setInputFiles("#song", "public/score2.mp3");

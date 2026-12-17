@@ -1,7 +1,13 @@
 ﻿const fs = require("node:fs"),
   { execFileSync } = require("node:child_process");
 const dir = process.env.KOKORO_DIR || "kokoro-multi-lang-v1_1";
-const { lines, sec, sid, speed } = JSON.parse(fs.readFileSync(0, "utf8"));
+const {
+  lines,
+  sec: defaultSec,
+  sid,
+  speed,
+  times,
+} = JSON.parse(fs.readFileSync(0, "utf8"));
 const tts = new (require("sherpa-onnx-node").OfflineTts)({
   ruleFsts: ["date", "phone", "number"]
     .map((n) => dir + "/" + n + "-zh.fst")
@@ -19,9 +25,15 @@ const tts = new (require("sherpa-onnx-node").OfflineTts)({
   },
 });
 const rate = tts.sampleRate;
-const pcm = Buffer.alloc(lines.length * rate * sec * 4);
+let offset = 0;
+const pcm = Buffer.alloc(
+  rate *
+    4 *
+    (times ? times.reduce((a, b) => a + b, 0) : lines.length * defaultSec),
+);
 const raw = ["-f", "f32le", "-ar", String(rate), "-ac", "1"];
 for (const [i, text] of lines.entries()) {
+  const sec = times?.[i] || defaultSec;
   const { samples } = tts.generate({ text, sid, speed });
   if (!samples.length) throw Error("empty voice");
   let buf = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
@@ -50,10 +62,11 @@ for (const [i, text] of lines.entries()) {
     );
   buf.copy(
     pcm,
-    4 * (i * sec * rate + Math.round(rate * 0.12)),
+    4 * (offset * rate + Math.round(rate * 0.12)),
     0,
     Math.floor((sec - 0.13) * rate) * 4,
   );
+  offset += sec;
 }
 execFileSync(
   "ffmpeg",

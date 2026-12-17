@@ -496,3 +496,91 @@ dialog:has(.sound) .bar:last-child {
   border-top: 1px solid #e5eaf3;
   z-index: 2;
 }
+#brief label {
+  min-width: 0;
+}
+#brief label select,
+#brief label input {
+  margin-top: 7px;
+}
+#brief textarea {
+  height: 84px;
+}
+#brief details {
+  margin: 8px 0 4px;
+  color: #52627e;
+}
+#brief summary {
+  cursor: pointer;
+}
+#brief .bar {
+  margin-top: 20px;
+}
+#failure {
+  color: #b53434;
+}
+#processing progress {
+  width: 100%;
+  accent-color: #3564fa;
+  margin: 15px 0;
+}
+#stepName {
+  font-size: 17px;
+  color: #193968;
+  font-weight: 600;
+}
+#reel {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-top: 14px;
+}
+.captionTools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.captionTools input[type="color"] {
+  height: 36px;
+  padding: 3px;
+}
+.captionTools input[type="checkbox"] {
+  width: auto;
+}
+@media (max-width: 620px) {
+  #brief .row,
+  .captionTools {
+    flex-wrap: wrap;
+  }
+  #brief .row label {
+    min-width: 130px;
+  }
+}
+.cutstrip {
+  display: flex;
+  overflow-x: auto;
+  gap: 5px;
+  margin: 0 0 12px;
+  scrollbar-width: thin;
+}
+.cutstrip button {
+  font-size: 12px;
+  padding: 8px 11px;
+  border: 1px solid #e5ebf5;
+}
+.cutstrip button.active {
+  border-color: #8ca9ff;
+}
+#brief[hidden],
+button[hidden] {
+  display: none;
+}
+@media (max-width: 740px) {
+  .tabs {
+    flex-wrap: wrap;
+  }
+  .tabs button {
+    padding: 6px 8px;
+  }
+}
