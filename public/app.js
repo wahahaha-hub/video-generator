@@ -43,6 +43,7 @@ function dialog(title, html, width = 570) {
     html;
   $("#close").onclick = () => dlg.close();
   dlg.showModal();
+  dlg.scrollTop = 0;
   icons();
 }
 dlg.onclose = () => {
@@ -441,7 +442,7 @@ function edit(source) {
   const draw = () => {
     help.textContent =
       p.theme === 6
-        ? "左侧填写 镜头|左名称|右名称|左值|右值，例如 人|甲公司|乙公司|80|20。镜头可填门、楼、人、柱。人数上限各 100。修改分镜或时长后原旁白将停用。"
+        ? "左侧填写 镜头|左名称|右名称|左值|右值，例如 人|甲公司|乙公司|80|20。镜头可填门、楼、人、柱。人数上限各 100。"
         : "";
     frame($("dialog canvas"), p, index * p.sec + 1.6);
   };
@@ -478,7 +479,9 @@ function edit(source) {
     p.scenes.splice(index, 1);
     show(Math.max(0, index - 1));
   };
-  $("#save").onclick = async () => {
+  const prepare = soundEditor(p);
+  const saveButton = $("#save");
+  saveButton.onclick = async () => {
     p.name = $("#name").value.trim();
     p.sec = +$("#len").value;
     if (
@@ -488,10 +491,21 @@ function edit(source) {
       !$("#len").checkValidity()
     )
       return toast("请填写名称、所有标题和 2 至 30 的整数秒数");
-    p.date = Date.now();
-    tab = 0;
-    await save(p);
-    preview(p);
+    saveButton.disabled = true;
+    saveButton.textContent = "正在保存…";
+    try {
+      await prepare();
+      if (!saveButton.isConnected || !dlg.open) return;
+      p.date = Date.now();
+      tab = 0;
+      await save(p);
+      if (saveButton.isConnected && dlg.open) preview(p);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      saveButton.disabled = false;
+      saveButton.textContent = "保存并预览";
+    }
   };
 }
 const player =
@@ -509,7 +523,7 @@ function preview(p) {
       "导出 WebM</button>" +
       (pub
         ? '<button id="share" class="primary">分享链接</button>'
-        : '<button id="edit" class="push">编辑分镜</button><button class="primary" id="publish">' +
+        : '<button id="mix" class="push">配音与音乐</button><button id="edit">编辑分镜</button><button class="primary" id="publish">' +
           icon("send") +
           (p.live ? "更新发布" : "发布视频") +
           "</button>") +
@@ -518,6 +532,10 @@ function preview(p) {
   );
   if (pub) $("#share").onclick = () => share(p);
   else {
+    $("#mix").onclick = () => {
+      edit(p);
+      $(".sound").scrollIntoView({ block: "center" });
+    };
     $("#edit").onclick = () => edit(p);
     $("#publish").onclick = () => publish(p);
   }
@@ -533,16 +551,9 @@ function playback(p, root) {
     raf,
     running = false,
     rec;
-  const voice = voiced(p);
-  const audio = voice < 0 ? null : new Audio("/voice" + voice + ".mp3");
-  let mixer, output;
-  if (audio) {
-    mixer = new AudioContext();
-    const src = mixer.createMediaElementSource(audio);
-    output = mixer.createMediaStreamDestination();
-    src.connect(output);
-    src.connect(mixer.destination);
-  }
+  const track = soundtrack(p),
+    mixer = track?.context,
+    output = track?.output;
   seek.max = total;
   function paint() {
     frame(canvas, p, t);
@@ -552,31 +563,19 @@ function playback(p, root) {
   function toggle(run) {
     cancelAnimationFrame(raf);
     running = run;
-    if (!run) audio?.pause();
+    if (!run) track?.pause();
     play.innerHTML = icon(run ? "pause" : "play");
     icons();
     if (run) {
       if (t >= total) t = 0;
-      if (audio) {
-        mixer.resume();
-        audio.currentTime = t;
-        audio.play().catch((e) => {
-          if (e.name === "NotAllowedError") toggle(false);
-        });
-      }
+      track?.play(t);
       start = performance.now() - 1000 * t;
       raf = requestAnimationFrame(step);
     }
   }
   function step(now) {
     t = Math.min(total, Math.max(0, (now - start) / 1000));
-    if (
-      audio &&
-      !audio.paused &&
-      audio.readyState >= 2 &&
-      Math.abs(audio.currentTime - t) > 0.2
-    )
-      audio.currentTime = t;
+
     paint();
     if (t >= total) {
       toggle(false);
@@ -591,7 +590,7 @@ function playback(p, root) {
   };
   $("#full").onclick = () => canvas.requestFullscreen();
   stop = () => {
-    audio?.pause();
+    track?.pause();
     if (mixer && mixer.state !== "closed") mixer.close();
     cancelAnimationFrame(raf);
     if (rec?.state === "recording") {
@@ -601,7 +600,24 @@ function playback(p, root) {
     }
   };
   paint();
-  toggle(true);
+  if (track) {
+    const disabled = [play, seek, ...root.querySelectorAll("#export,#mp4")];
+    disabled.forEach((b) => (b.disabled = true));
+    play.textContent = "加载音频…";
+    mixer.resume();
+    track.ready
+      .then(() => {
+        if (mixer.state === "closed") return;
+        disabled.forEach((b) => (b.disabled = false));
+        toggle(mixer.state === "running");
+      })
+      .catch(() => {
+        if (mixer.state !== "closed") {
+          play.textContent = "音频不可用";
+          toast("音频读取失败，请重新选择配乐或旁白");
+        }
+      });
+  } else toggle(true);
   const webm = root.querySelector("#export"),
     mp4 = root.querySelector("#mp4");
   if (!webm) return;
@@ -610,7 +626,7 @@ function playback(p, root) {
     webm,
     play,
     seek,
-    ...root.querySelectorAll("#edit,#publish,#share"),
+    ...root.querySelectorAll("#mix,#edit,#publish,#share"),
   ];
   function record(button, format) {
     const mimeType =

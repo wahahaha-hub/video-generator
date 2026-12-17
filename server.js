@@ -9,7 +9,15 @@ const db = fs.existsSync(file)
   : { projects: null, pages: {} };
 const save = () => fs.writeFileSync(file, JSON.stringify(db));
 const token = crypto.randomUUID();
+const sound = require("./sound.cjs");
 const assets = {
+  "/sound.js": "public/sound.js",
+  ...Object.fromEntries(
+    [0, 1, 2, 3].map((i) => [
+      "/score" + i + ".mp3",
+      "public/score" + i + ".mp3",
+    ]),
+  ),
   "/features.js": "public/features.js",
   "/three.js": "node_modules/three/build/three.min.js",
   "/studio.js": "public/studio.js",
@@ -59,10 +67,33 @@ http
       }
       if (/^\/page\/[a-f0-9-]{36}$/.test(path))
         return json(db.pages[path.slice(6)] || null);
+      if (/^\/audio\/[a-f0-9-]{36,64}\.(mp3|wav)$/.test(path)) {
+        const name = path.slice(7),
+          file = sound.cache + name;
+        if (
+          !fs.existsSync(file) ||
+          (!local &&
+            !Object.values(db.pages).some(
+              (p) => p.sound?.voice === path || p.sound?.music === path,
+            ))
+        )
+          return json(null, 404);
+        res.setHeader(
+          "Content-Type",
+          name.endsWith(".wav") ? "audio/wav" : "audio/mpeg",
+        );
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Length", fs.statSync(file).size);
+        fs.createReadStream(file)
+          .on("error", () => res.destroy())
+          .pipe(res);
+        return;
+      }
       if (!local) return json("仅支持本机管理", 403);
       if (path === "/state")
         return json({
           projects: db.projects,
+          sound: sound.ready,
           token,
           model: env.MODEL || "gpt-4o-mini",
           ready: !!env.API_KEY,
@@ -70,6 +101,7 @@ http
         });
       if (req.method !== "POST" || req.headers["x-token"] !== token)
         return json("请刷新页面", 403);
+      if (path === "/upload") return json(await sound.upload(req));
       req.setEncoding("utf8");
       let body = "";
       for await (const part of req) {
@@ -77,6 +109,8 @@ http
         if (body.length > 2000000) throw Error("数据过大");
       }
       const d = JSON.parse(body);
+      if (path === "/speech" || path === "/music")
+        return json(await sound.produce(path, d));
       if (path === "/save") {
         db.projects = d.projects;
         if (d.publish) db.pages[d.publish.id] = d.publish;

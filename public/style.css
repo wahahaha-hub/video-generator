@@ -439,3 +439,60 @@ body.watch {
     width: 125px;
   }
 }
+.sound {
+  margin: 16px 0;
+  padding: 15px;
+  border-radius: 12px;
+  background: #f3f6fc;
+}
+.sound label {
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+.sound .row {
+  align-items: end;
+  flex-wrap: wrap;
+}
+.sound .row > div {
+  min-width: 112px;
+}
+.sound button {
+  color: #2d57d7;
+  background: #e4edff;
+}
+.sound input[type="range"] {
+  padding: 0;
+  accent-color: #3866ff;
+}
+.sound input[type="checkbox"] {
+  width: auto;
+  accent-color: #3866ff;
+}
+.sound output {
+  color: #3564fa;
+}
+.sound details {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.sound summary {
+  cursor: pointer;
+  color: #42567c;
+}
+.sound details input {
+  margin: 8px 0;
+}
+.sound #status {
+  color: #274ac7;
+}
+dialog:has(.sound) canvas {
+  max-height: 30vh;
+}
+dialog:has(.sound) .bar:last-child {
+  position: sticky;
+  bottom: -24px;
+  padding: 12px 0;
+  background: white;
+  border-top: 1px solid #e5eaf3;
+  z-index: 2;
+}
