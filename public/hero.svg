@@ -1,0 +1,19 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 260">
+<defs>
+<linearGradient id="a" x2=".85" y2="1"><stop stop-color="#b6ebff"/><stop offset=".36" stop-color="#599aff"/><stop offset=".8" stop-color="#2756ff"/><stop offset="1" stop-color="#784aff"/></linearGradient>
+<linearGradient id="b" x2="1" y2=".4"><stop stop-color="#a5d2ff"/><stop offset=".27" stop-color="#fff"/><stop offset="1" stop-color="#84a5ff"/></linearGradient>
+<linearGradient id="c" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#c5efff"/></linearGradient>
+<filter id="s" x="-60%" y="-60%" width="220%" height="250%"><feGaussianBlur stdDeviation="14"/></filter>
+<rect id="r" width="208" height="143" rx="26"/>
+<path id="p" d="M85 44Q85 34 95 39L145 66Q155 72 145 78L95 106Q85 111 85 100Z"/>
+</defs>
+<g fill="none" stroke="white" stroke-width="1.4" opacity=".8" transform="rotate(-17 365 140)"><ellipse cx="365" cy="140" rx="320" ry="76"/><ellipse cx="365" cy="140" rx="390" ry="96"/></g>
+<ellipse cx="353" cy="225" rx="129" ry="12" fill="#5578ef" opacity=".37" filter="url(#s)"/>
+<g transform="translate(314 24) matrix(.94 .24 -.18 .87 0 0)" stroke="white" stroke-width="2"><use href="#r" fill="#9ac2ff" opacity=".64"/><use href="#r" x="-34" y="30" fill="url(#b)" opacity=".78"/></g>
+<g transform="translate(202 87) matrix(1 -.23 .22 1 0 0)">
+<use href="#r" y="8" x="4" fill="#2146ef"/><use href="#r" y="4" x="2" fill="url(#a)"/><use href="#r" fill="url(#a)" stroke="url(#b)" stroke-width="3"/>
+<use href="#p" y="8" fill="#234adf" filter="url(#s)"/><use href="#p" y="5" x="2" fill="#9dbbfa"/><use href="#p" fill="url(#c)" stroke="white" stroke-width="2"/>
+</g>
+<path id="star" d="M156 48Q158 70 180 72Q158 74 156 96Q154 74 132 72Q154 70 156 48" fill="url(#a)"/><use href="#star" transform="translate(360 127) scale(.8)"/><use href="#star" transform="translate(111 12) scale(.4)"/>
+<circle cx="115" cy="185" r="8" fill="url(#a)"/><circle cx="550" cy="61" r="12" fill="url(#a)"/>
+</svg>
