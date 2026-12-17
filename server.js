@@ -10,6 +10,12 @@ const db = fs.existsSync(file)
 const save = () => fs.writeFileSync(file, JSON.stringify(db));
 const token = crypto.randomUUID();
 const assets = {
+  "/features.js": "public/features.js",
+  "/three.js": "node_modules/three/build/three.min.js",
+  "/studio.js": "public/studio.js",
+  ...Object.fromEntries(
+    [0, 1, 2].map((i) => ["/voice" + i + ".mp3", "public/voice" + i + ".mp3"]),
+  ),
   "/": "public/index.html",
   "/app.js": "public/app.js",
   "/style.css": "public/style.css",
@@ -35,7 +41,7 @@ http
         ) && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host);
       if (
         watch ||
-        ["/film.js", "/style.css", "/icons.js", "/app.js"].includes(path) ||
+        (Object.hasOwn(assets, path) && path !== "/") ||
         (local && Object.hasOwn(assets, path))
       ) {
         const f = watch ? assets["/"] : assets[path];
@@ -44,6 +50,7 @@ http
           {
             html: "text/html",
             js: "text/javascript",
+            mp3: "audio/mpeg",
             svg: "image/svg+xml",
             css: "text/css",
           }[f.split(".").pop()] + ";charset=utf-8",
@@ -98,7 +105,10 @@ http
                 content:
                   "你是短视频导演。仅输出 HTML 分镜，严格生成 " +
                   Number(d.count) +
-                  " 个 <section><small>英文栏目名</small><h1>中文短标题</h1><p>具体文案</p></section>。标题最多9字，英文栏目名20字符内，文案最多32字。首屏点题，后续有具体信息和连贯叙事，末屏收束。禁止脚本、样式、其他标签。",
+                  " 个 <section><small>英文栏目名</small><h1>中文短标题</h1><p>具体文案</p></section>。标题最多9字，英文栏目名20字符内，文案最多32字。首屏点题，后续有具体信息和连贯叙事，末屏收束。禁止脚本、样式、其他标签。" +
+                  (d.studio
+                    ? "用双对象对比叙事。small 改成 镜头|左对象|右对象|左值|右值 。镜头从门、楼、人、柱中选择，门开篇收束，楼展示规模，人展示人数（各为100以内整数），柱比较数量。对象各4字内，数值最多5字符，可含单位。只用用户给出的数字及其推算，禁止编造。无数据时仅用 门|左对象|右对象 。"
+                    : ""),
               },
               { role: "user", content: d.prompt },
             ],

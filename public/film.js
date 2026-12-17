@@ -5,8 +5,40 @@
   "暮色山河",
   "翡翠流光",
   "蓝调海报",
+  "立体数据剧场",
 ];
 function frame(canvas, p, t) {
+  if (p.theme === 6) {
+    const ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.scale(canvas.width / 1280, canvas.height / 720);
+    try {
+      if (!studio) {
+        try {
+          studio = buildStudio();
+        } catch {
+          studio = (ctx, p, t) =>
+            frame(
+              ctx.canvas,
+              {
+                ...p,
+                theme: 1,
+                scenes: p.scenes.map(([, title, desc]) => [
+                  "WEBGL 不可用",
+                  title,
+                  desc,
+                ]),
+              },
+              t,
+            );
+        }
+      }
+      studio(ctx, p, t);
+    } finally {
+      ctx.restore();
+    }
+    return;
+  }
   const c = canvas.getContext("2d"),
     W = 1280,
     H = 720,

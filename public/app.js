@@ -237,7 +237,7 @@ function cards() {
       icon("ellipsis") +
       "</button></div>";
     wrap.append(el);
-    frame(el.querySelector("canvas"), p, 1);
+    frame(el.querySelector("canvas"), p, p.theme === 6 ? 1.6 : 1);
     el.onclick = () => preview(p);
     el.querySelector("button").onclick = (e) => {
       e.stopPropagation();
@@ -319,7 +319,7 @@ function create() {
   dialog(
     "新建视频",
     '<label>创作内容</label><textarea maxlength="1500" id="idea" placeholder="第一行填写主题，后续每行写一个分镜，例如&#10;春日旅行&#10;清晨出发，沿着小径走进山林&#10;日落之前，在山顶看云海"></textarea><div class="row"><div><label>视觉风格</label>' +
-      styles(0) +
+      styles(6) +
       '</div><div><label>每镜时长</label><select id="sec"><option value="5">5 秒</option><option value="8">8 秒</option><option value="10">10 秒</option></select></div></div><label>生成方式</label><select id="mode"><option ' +
       (!ai ? "disabled" : "") +
       ">AI 分镜 · " +
@@ -331,6 +331,18 @@ function create() {
       icon("sparkles") +
       "生成视频</button></div>",
   );
+  const idea = $("#idea"),
+    original = idea.placeholder;
+  function hint() {
+    idea.placeholder =
+      $("#theme").selectedIndex !== 6
+        ? original
+        : $("#mode").selectedIndex
+          ? "每行一镜，格式为 镜头|左名|右名|左值|右值|标题|旁白文案。例如\n楼|甲公司|乙公司|20|10|岗位数量|甲的岗位多一倍\n人|甲公司|乙公司|80|20|报名人数|看看有多少人报名"
+          : "提供两个比较对象、数字和单位，例如甲有20个岗位、80人报名，乙有10个岗位、20人报名。比较入选概率。";
+  }
+  $("#theme").onchange = $("#mode").onchange = hint;
+  hint();
   const btn = $("#go");
   btn.onclick = async () => {
     const prompt = $("#idea").value.trim(),
@@ -342,7 +354,12 @@ function create() {
     try {
       let scenes = [];
       if (!$("#mode").selectedIndex) {
-        const html = await api("generate", { ...config, prompt, count: 4 });
+        const html = await api("generate", {
+          ...config,
+          prompt,
+          studio: theme === 6,
+          count: theme === 6 ? 6 : 4,
+        });
         const tpl = document.createElement("template");
         tpl.innerHTML = html;
         scenes = [...tpl.content.querySelectorAll("section")]
@@ -353,24 +370,42 @@ function create() {
                 s
                   .querySelector(q)
                   ?.textContent.trim()
-                  .slice(0, [20, 10, 36][i]) || "",
+                  .slice(0, [36, 10, 36][i]) || "",
             ),
           )
           .filter((s) => s[1]);
         if (!scenes.length) throw Error("模型未返回有效分镜，请重试");
       } else {
-        const lines = prompt
-          .split(/[\n。！？]+/)
-          .map((x) => x.trim())
-          .filter(Boolean)
-          .flatMap((x) => x.match(/.{1,36}/gu) || []);
-        if (!lines.length || lines.length > 12)
-          throw Error("本地模板支持 1 到 12 个分镜，请调整内容");
-        scenes = lines.map((s, i) => [
-          examples[theme][1],
-          Array.from(s).slice(0, 9).join(""),
-          Array.from(s).slice(9).join(""),
-        ]);
+        if (theme === 6 && prompt.includes("|")) {
+          scenes = prompt.split(/\n+/).map((line) => {
+            const fields = line.trim().split("|");
+            if (
+              fields.length !== 7 ||
+              !fields[5] ||
+              !["门", "人", "楼", "柱"].includes(fields[0])
+            )
+              throw Error("请按示例填写七个字段，使用半角竖线分隔");
+            return [
+              fields.slice(0, 5).join("|"),
+              fields[5].slice(0, 10),
+              fields[6].slice(0, 36),
+            ];
+          });
+          if (scenes.length > 12) throw Error("最多支持12镜");
+        } else {
+          const lines = prompt
+            .split(/[\n。！？]+/)
+            .map((x) => x.trim())
+            .filter(Boolean)
+            .flatMap((x) => x.match(/.{1,36}/gu) || []);
+          if (!lines.length || lines.length > 12)
+            throw Error("本地模板支持 1 到 12 个分镜，请调整内容");
+          scenes = lines.map((s, i) => [
+            theme === 6 ? "门|观点一|观点二" : examples[theme][1],
+            Array.from(s).slice(0, 9).join(""),
+            Array.from(s).slice(9).join(""),
+          ]);
+        }
       }
       if (dlg.open && btn.isConnected)
         edit({
@@ -398,10 +433,18 @@ function edit(source) {
       styles(p.theme) +
       '</div><div><label>每镜秒数</label><input id="len" type="number" min="2" max="30" value="' +
       p.sec +
-      '"></div></div><div class="row controls"><select id="scene"></select><button id="add">＋ 添加分镜</button><button id="less">移除当前镜</button></div><div class="row"><input id="tag" maxlength="20" placeholder="栏目"><input id="title" maxlength="10" placeholder="标题"></div><input style="margin-top:8px" id="desc" maxlength="36" placeholder="补充文案"><div class="bar"><small>保存后可预览完整动画</small><button class="primary" id="save">保存并预览</button></div>',
+      '"></div></div><div class="row controls"><select id="scene"></select><button id="add">＋ 添加分镜</button><button id="less">移除当前镜</button></div><div class="row"><input id="tag" maxlength="36" placeholder="栏目"><input id="title" maxlength="10" placeholder="标题"></div><input style="margin-top:8px" id="desc" maxlength="36" placeholder="补充文案"><div class="bar"><small>保存后可预览完整动画</small><button class="primary" id="save">保存并预览</button></div>',
     640,
   );
-  const draw = () => frame($("dialog canvas"), p, index * p.sec + 1);
+  const help = document.createElement("p");
+  $("#desc").after(help);
+  const draw = () => {
+    help.textContent =
+      p.theme === 6
+        ? "左侧填写 镜头|左名称|右名称|左值|右值，例如 人|甲公司|乙公司|80|20。镜头可填门、楼、人、柱。人数上限各 100。修改分镜或时长后原旁白将停用。"
+        : "";
+    frame($("dialog canvas"), p, index * p.sec + 1.6);
+  };
   let index = 0;
   const fields = ["#tag", "#title", "#desc"];
   function show(i) {
@@ -488,6 +531,16 @@ function playback(p, root) {
     raf,
     running = false,
     rec;
+  const voice = voiced(p);
+  const audio = voice < 0 ? null : new Audio("/voice" + voice + ".mp3");
+  let mixer, output;
+  if (audio) {
+    mixer = new AudioContext();
+    const src = mixer.createMediaElementSource(audio);
+    output = mixer.createMediaStreamDestination();
+    src.connect(output);
+    src.connect(mixer.destination);
+  }
   seek.max = total;
   function paint() {
     frame(canvas, p, t);
@@ -497,16 +550,31 @@ function playback(p, root) {
   function toggle(run) {
     cancelAnimationFrame(raf);
     running = run;
+    if (!run) audio?.pause();
     play.innerHTML = icon(run ? "pause" : "play");
     icons();
     if (run) {
       if (t >= total) t = 0;
+      if (audio) {
+        mixer.resume();
+        audio.currentTime = t;
+        audio.play().catch((e) => {
+          if (e.name === "NotAllowedError") toggle(false);
+        });
+      }
       start = performance.now() - 1000 * t;
       raf = requestAnimationFrame(step);
     }
   }
   function step(now) {
     t = Math.min(total, Math.max(0, (now - start) / 1000));
+    if (
+      audio &&
+      !audio.paused &&
+      audio.readyState >= 2 &&
+      Math.abs(audio.currentTime - t) > 0.2
+    )
+      audio.currentTime = t;
     paint();
     if (t >= total) {
       toggle(false);
@@ -521,6 +589,8 @@ function playback(p, root) {
   };
   $("#full").onclick = () => canvas.requestFullscreen();
   stop = () => {
+    audio?.pause();
+    if (mixer && mixer.state !== "closed") mixer.close();
     cancelAnimationFrame(raf);
     if (rec?.state === "recording") {
       rec.onstop = null;
@@ -535,7 +605,9 @@ function playback(p, root) {
     exp.onclick = () => {
       try {
         const chunks = [];
-        rec = new MediaRecorder(canvas.captureStream(30), {
+        const stream = canvas.captureStream(30);
+        if (output) stream.addTrack(output.stream.getAudioTracks()[0].clone());
+        rec = new MediaRecorder(stream, {
           mimeType: "video/webm",
           videoBitsPerSecond: 6000000,
         });
@@ -608,7 +680,11 @@ async function init() {
   state = await api("state");
   config = { base: state.base, model: state.model, key: "" };
   items = state.projects || initial();
-  if (!state.projects) await api("save", { projects: items });
+  const added = featured().filter((p) => !items.some((x) => x.id === p.id));
+  if (added.length) {
+    items.unshift(...added);
+    await api("save", { projects: items });
+  }
   $("#home").onclick = () => {
     pub = false;
     tab = 0;
