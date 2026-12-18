@@ -2,7 +2,7 @@
 const Visuals = (() => {
   const collections = {
     6: "拱门 立楼 展台 天平 人群 城市 时钟 进度 轨道 网络 汇光 山脊 信号 年轮 路口 沙漏 传动 桥梁 台阶 棋盘",
-    7: "星球 星图 汇光 波动 恒星 轨道 星云 光尺 穿梭 爆发 望远镜 星系 深场 透镜 山脊 日食 引力井 光谱 信号 粒子",
+    7: "昼月 月相 月面 月升 星球 星图 汇光 波动 恒星 轨道 星云 光尺 穿梭 爆发 望远镜 星系 深场 透镜 山脊 日食 引力井 光谱 信号 粒子",
     8: "城市 天平 人群 时钟 进度 年轮 路口 沙漏 传动 桥梁 台阶 棋盘 展台 立楼 拱门 网络 信号 汇光 山脊 穿梭",
     9: "细胞 双螺旋 原子 网络 光谱 粒子 波动 透镜 信号 汇光 光尺 传动 年轮 棋盘 穿梭 爆发 深场 轨道 星云 进度",
   };
@@ -21,6 +21,10 @@ const Visuals = (() => {
     ];
   }
   const cues = {
+    昼月: /白天.*月亮|白昼/,
+    月升: /满月|月升|日落/,
+    月相: /弦月|月相/,
+    月面: /月面|月球表面/,
     星球: /地球|行星/,
     星图: /星空|星座/,
     恒星: /阳光|太阳/,
@@ -68,7 +72,15 @@ const Visuals = (() => {
         row[0] = "爆发";
       if (row.length > 4) row.length = 4;
     }
-    const pool = choices(p.theme, p.data, true),
+    const moon = p.scenes.some((s) =>
+      /月球|月亮|月光|月面|弦月|满月/.test(s[2]),
+    );
+    const pool = choices(p.theme, p.data, true).filter(
+        (k) =>
+          moon ||
+          !["昼月", "月相", "月面", "月升"].includes(k) ||
+          p.scenes.some((s) => s[0] === k),
+      ),
       used = new Set(),
       missing = [];
     for (const row of p.scenes) {

@@ -1248,6 +1248,12 @@ function drawUnique(
     c.fill();
   };
   switch (kind) {
+    case "昼月":
+    case "月面":
+    case "月相":
+    case "月升":
+      lunarShot(c, kind, seed, f, t);
+      break;
     case "汇光": {
       const end = 335 - 90 * f;
       for (let k = 0; k < 5; k++) {
@@ -1778,4 +1784,130 @@ function telescope(c, s, f) {
   }
   halo(c, 94, -100, 460, "#416994", 0.45);
   c.drawImage(observatory(s, f), -594, -365, 1188, 713);
+}
+
+// Lit crater field projected onto the lunar disc. Phase is signed for waxing/waning.
+function lunarDisc(c, seed, x, y, r, phase) {
+  const rock = surface("lunar" + seed, 600, 600, (b) => {
+    const rand = rng(seed);
+    disk(b, 300, 300, 300, "#d9d9d5");
+    b.clip();
+    for (let j = 0; j < 3900; j++) {
+      const X = rand() * 600,
+        Y = rand() * 600,
+        R = 1 + rand() ** 5 * (j < 130 ? 106 : 22);
+      halo(b, X, Y, R, "#263448", j < 130 ? 0.39 : 0.18);
+      b.strokeStyle = "#ffffff39";
+      b.lineWidth = R * 0.13;
+      b.beginPath();
+      b.arc(X, Y, R * 0.85, 0.35, 2.6);
+      b.stroke();
+    }
+    const light = b.createRadialGradient(325, 278, 40, 300, 300, 300);
+    light.addColorStop(0, "#fffbe517");
+    light.addColorStop(0.87, "#63637413");
+    light.addColorStop(1, "#13213470");
+    b.fillStyle = light;
+    b.fillRect(0, 0, 600, 600);
+  });
+  c.save();
+  c.translate(x, y);
+  c.rotate(-0.18);
+  if (phase < 0) c.scale(-1, 1);
+  c.beginPath();
+  c.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
+  const k = 1 - 2 * Math.abs(phase);
+  c.ellipse(
+    0,
+    0,
+    Math.max(0.001, Math.abs(k) * r),
+    r,
+    0,
+    Math.PI / 2,
+    k > 0 ? -Math.PI / 2 : Math.PI * 1.5,
+    k > 0,
+  );
+  c.closePath();
+  c.clip();
+  c.drawImage(rock, -r, -r, 2 * r, 2 * r);
+  c.restore();
+}
+function lunarShot(c, kind, seed, f, t) {
+  if (kind === "月相") {
+    for (let j = 0; j < 7; j++) {
+      const q = (j - 3) / 3,
+        x = q * 500,
+        y = q * q * 135 - 79;
+      const focus = Math.exp(-((f * 6 - j) ** 2) * 1.7),
+        radius = 58 + 23 * focus;
+      halo(c, x, y, radius * 1.7, "#8ac3ff", 0.3 + focus * 0.28);
+      disk(c, x, y, radius, "#0c1624");
+      lunarDisc(
+        c,
+        seed,
+        x,
+        y,
+        radius,
+        (j > 3 ? -1 : 1) * (1 - Math.abs(q) * 0.86),
+      );
+    }
+    return;
+  }
+  const dusk = kind === "月升",
+    day = kind === "昼月";
+  if (!day && !dusk) {
+    halo(c, 10, 0, 398, "#bad6ff", 0.34);
+    disk(c, 0, 0, 245, "#091524");
+    lunarDisc(c, seed, 0, 0, 245, 0.56 + f * 0.32);
+    return;
+  }
+  const sky = c.createLinearGradient(0, -540, 0, 300);
+  sky.addColorStop(0, dusk ? "#101839" : "#0e4b90");
+  sky.addColorStop(0.65, dusk ? "#624d77" : "#569ad5");
+  sky.addColorStop(1, dusk ? "#f4a265" : "#c9e2ec");
+  c.fillStyle = sky;
+  c.fillRect(-1300, -900, 2600, 1800);
+  const x = dusk ? -240 + f * 135 : 95 - 94 * f,
+    y = dusk ? 140 - 253 * smooth(f) : -78;
+  halo(c, x, y, 287, "#ffebd1", 0.25);
+  c.save();
+  c.globalCompositeOperation = "screen";
+  lunarDisc(c, seed + 23, x, y, dusk ? 123 : 164, dusk ? 1 : 0.71);
+  c.restore();
+  const haze = surface("horizon" + seed + kind, 1900, 660, (b) => {
+    const rand = rng(seed + 101);
+    for (let j = 0; j < 450; j++) {
+      const X = rand() * 1900,
+        Y = 405 + 124 * Math.sin(X * 0.006) + rand() * 75;
+      b.save();
+      b.translate(X, Y);
+      b.scale(1, 0.23);
+      halo(
+        b,
+        0,
+        0,
+        40 + rand() * 123,
+        dusk ? "#fbafaa" : "#ffffff",
+        rand() * 0.2,
+      );
+      b.restore();
+    }
+  });
+  c.drawImage(haze, -950 + Math.sin(t * 0.12) * 90, -348);
+  if (dusk)
+    for (let layer = 0; layer < 3; layer++) {
+      c.beginPath();
+      c.moveTo(-1200, 1000);
+      for (let i = -1200; i < 1200; i += 5)
+        c.lineTo(
+          i,
+          149 +
+            layer * 47 +
+            Math.cos(i * 0.01 + layer) * 35 +
+            Math.sin(i * 0.029 + layer * 4) * 9,
+        );
+      c.lineTo(1200, 1000);
+      c.fillStyle = ["#4b414f", "#272941", "#101a2a"][layer];
+      c.fill();
+    }
 }

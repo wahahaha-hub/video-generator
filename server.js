@@ -1,4 +1,4 @@
-﻿const http = require("node:http"),
+const http = require("node:http"),
   fs = require("node:fs"),
   crypto = require("node:crypto");
 process.loadEnvFile && fs.existsSync(".env") && process.loadEnvFile();
@@ -19,6 +19,8 @@ if (db.projects === null) {
 const token = crypto.randomUUID();
 const sound = require("./sound.cjs");
 const director = require("./director.cjs");
+const research = require("./research.cjs");
+let researching = false;
 const Visuals = require("./public/visuals.js");
 const assets = {
   "/visuals.js": "public/visuals.js",
@@ -110,6 +112,7 @@ http
           projects: db.projects,
           sound: sound.ready,
           token,
+          online: { model: research.model, installed: !!research.binary() },
           model: director.name,
           ready: director.ready(),
         });
@@ -123,6 +126,30 @@ http
         if (body.length > 2000000) throw Error("数据过大");
       }
       const d = JSON.parse(body);
+      if (path === "/research") {
+        if (researching) return json("已有影片正在联网生成，请稍后再试", 409);
+        researching = true;
+        const controller = new AbortController();
+        res.on("close", () => controller.abort());
+        res.writeHead(200, {
+          "Content-Type": "application/x-ndjson;charset=utf-8",
+          "Cache-Control": "no-store",
+        });
+        const send = (event) => {
+          if (!res.destroyed) res.write(JSON.stringify(event) + "\n");
+        };
+        try {
+          send({ searches: 0, links: 0 });
+          const plan = await research.online(d, controller.signal, send);
+          send({ plan });
+        } catch (e) {
+          send({ error: e.message });
+        } finally {
+          researching = false;
+          res.end();
+        }
+        return;
+      }
       if (path === "/speech") return json(await sound.produce(path, d));
       if (path === "/save") {
         if (!Array.isArray(d.projects) || !d.projects[0]?.id)

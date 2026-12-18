@@ -27,7 +27,53 @@ const path = require("node:path");
     });
     await p.goto("http://127.0.0.1:33211");
     await p.waitForSelector("#create");
+    // The quick path must submit one idea, retain input on errors and never fall back to local generation.
+    let submitted;
+    await p.route("**/research", (r) => {
+      submitted = r.request().postDataJSON();
+      return r.fulfill({
+        status: 200,
+        contentType: "application/x-ndjson",
+        body: JSON.stringify({ error: "未检测到联网检索" }) + "\n",
+      });
+    });
+    await p.fill("#prompt", "为什么能看见月亮");
+    await p.press("#prompt", "Enter");
+    await p.getByText("未检测到联网检索", { exact: true }).waitFor();
+    assert.equal(submitted.count, 15);
+    assert.equal(submitted.theme, 0);
+    assert.equal(await p.inputValue("#idea"), submitted.topic);
+    assert.equal(await p.locator("#advanced").evaluate((x) => x.open), false);
+    await p.click("#close");
     await p.click("#create");
+    assert.equal(await p.inputValue("#engine"), "astra");
+    assert.equal(await p.inputValue("#idea"), submitted.topic);
+    await p.selectOption("#engine", "local");
+    assert.match(await p.textContent("#privacy"), /不进行网络查证/);
+    const { result } = require("./research.cjs");
+    const json = JSON.stringify({
+      theme: 7,
+      title: "查证",
+      music: 1,
+      sources: ["a", "b"].map((key) => ({
+        url: "https://example.org/" + key,
+        title: key,
+        fact: key,
+      })),
+      shots: [1, 2].map((source, i) => ({
+        title: "测试",
+        line: "字幕" + i,
+        source,
+        visual: "星图",
+        camera: "推近",
+      })),
+    });
+    const urls = ["https://example.org/a", "https://example.org/b"];
+    assert.throws(() => result(json, 2, 0, urls, 7, null), /检索/);
+    assert.throws(() => result(json, 2, 1, urls.slice(0, 1), 7, null), /原文/);
+    const verified = result(json, 2, 3, urls, 7, null);
+    assert.deepEqual(verified.research.refs, [1, 2]);
+    assert.equal(verified.research.sources.length, 2);
     assert.equal(await p.inputValue("#seconds"), "90");
     const sheet = await p.evaluate(() => {
       const surface = document.createElement("canvas"),

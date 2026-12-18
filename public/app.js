@@ -1,4 +1,4 @@
-const $ = (q) => document.querySelector(q),
+﻿const $ = (q) => document.querySelector(q),
   main = $("main"),
   dlg = $("dialog");
 const icon = (n) => '<i data-lucide="' + n + '"></i>',
@@ -127,9 +127,11 @@ function render() {
   main.innerHTML =
     (pub
       ? ""
-      : '<section class="hero"><h1>AI 视频创作工作台</h1><p>从一个问题出发，让 AI 编排叙事、镜头、配乐与字幕</p><button class="primary" id="create">' +
-        icon("plus") +
-        "新建视频</button></section>") +
+      : '<section class="hero"><h1>一句话生成视频</h1><p>GPT-6.3 Astra 联网查证，自动编排画面、字幕与配乐</p><form id="quick"><input id="prompt" required maxlength="500" aria-label="视频创意" placeholder="白天为什么能看到月亮？"><button class="primary">' +
+        icon("sparkles") +
+        '生成视频</button></form><div class="quickOptions"><button id="create">' +
+        icon("sliders-horizontal") +
+        "高级设置</button><small>90 秒 · 自动选景 · 来源放片尾</small></div></section>") +
     '<div class="bar"><h2>' +
     (pub ? "发布管理" : "我的作品") +
     " <small>" +
@@ -166,7 +168,13 @@ function render() {
         '</div><select id="sort"><option>最近更新</option><option>时长最长</option></select></div>') +
     '<section id="cards"></section>';
   if (!pub) {
-    $("#create").onclick = create;
+    $("#create").onclick = () => create($("#prompt").value, false, true);
+    $("#quick").onsubmit = (e) => {
+      e.preventDefault();
+      const topic = $("#prompt").value.trim();
+      if (topic) create(topic, true);
+      else toast("请先输入一句话");
+    };
     $("#sort").onchange = cards;
     document.querySelectorAll(".tabs button").forEach(
       (b, i) =>
@@ -403,6 +411,11 @@ function edit(source) {
         const source = readSources($("#editSources"));
         if (source !== p.source) adjustCredits(p, source);
       }
+      if (
+        p.director?.research &&
+        p.scenes.some((s, i) => s[2] !== source.scenes[i][2])
+      )
+        p.director.research.edited = true;
       await prepare();
       if (!saveButton.isConnected || !dlg.open) return;
       p.date = Date.now();
@@ -477,6 +490,7 @@ function preview(p) {
     }
     dlg.querySelector(".controls").after(strip);
   }
+  evidencePanel(p, dlg);
   playback(p, dlg);
 }
 function playback(p, root) {
@@ -734,6 +748,7 @@ async function init() {
       return;
     }
     main.innerHTML = '<h2 class="bar">' + esc(p.name) + "</h2>" + player;
+    evidencePanel(p, main);
     playback(scheduleCredits(p), main);
     return;
   }

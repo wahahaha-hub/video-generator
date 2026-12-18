@@ -81,16 +81,83 @@ function atShot(p, t) {
 function settings() {
   dialog(
     "生成引擎",
-    "<p>本地文本导演 · " +
+    "<h3>GPT-6.3 Astra · 默认联网</h3><p>" +
+      (state.online.installed
+        ? "已检测到 Codex CLI。生成时使用本机登录账号的额度。"
+        : "未找到 Codex CLI，请安装后登录或设置 CODEX_BIN。") +
+      "联网模式会把创作描述和填写的资料提交给模型，公开资料通过搜索核对。请勿填写敏感内容。</p><br><h3>本地离线模式</h3><p>" +
       esc(state.model) +
-      "</p><p>" +
-      (state.ready
-        ? "已找到模型，首次推理时校验权重。"
-        : "请在 .env 配置 QWEN_FILE 后重启。") +
-      "</p><br><p>Kokoro 中文旁白 · " +
+      " · " +
+      (state.ready ? "已就绪" : "未安装") +
+      "。可在高级设置中选择，不联网查证。</p><p>Kokoro 旁白 · " +
       (state.sound.voice ? "可用" : "未安装") +
-      "</p><p>配乐使用内置原创曲目或自行授权的音频。提示词和资料在本机处理。</p>",
+      "</p>",
   );
+}
+async function researchPlan(brief, signal, report) {
+  const response = await fetch("/research", {
+    method: "POST",
+    headers: { "X-Token": state.token, "Content-Type": "application/json" },
+    body: JSON.stringify(brief),
+    signal,
+  });
+  if (!response.ok) throw Error(await response.json());
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) {
+      if (!line) continue;
+      const event = JSON.parse(line);
+      if (event.error) throw Error(event.error);
+      if (event.plan) return event.plan;
+      report(event);
+    }
+  }
+  throw Error("联网会话中断，请重试");
+}
+function evidencePanel(p, root) {
+  const info = p.director?.research;
+  if (!info) return;
+  const details = document.createElement("details");
+  details.className = "evidence";
+  const head = document.createElement("summary");
+  head.textContent =
+    "联网查证 · " +
+    info.sources.length +
+    " 条来源 · " +
+    new Date(info.checkedAt).toLocaleDateString();
+  details.append(head);
+  for (const [index, source] of info.sources.entries()) {
+    let url;
+    try {
+      url = new URL(source.url);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== "https:") continue;
+    const a = document.createElement("a");
+    a.href = url.href;
+    a.rel = "noopener noreferrer";
+    a.target = "_blank";
+    a.textContent = index + 1 + ". " + source.title + " · " + url.hostname;
+    const body = document.createElement("p");
+    body.textContent = source.fact;
+    const links = document.createElement("small");
+    const ids = info.refs.flatMap((v, i) => (v === index + 1 ? [i + 1] : []));
+    links.textContent = ids.length ? "相关分镜 " + ids.join("、") : "背景资料";
+    details.append(a, body, links);
+  }
+  if (info.edited) {
+    const note = document.createElement("p");
+    note.textContent = "解说已修改，引用对应初稿，发布前请重新核对。";
+    details.append(note);
+  }
+  root.append(details);
 }
 const motions = ["推近", "拉远", "环绕", "侧移", "俯冲"];
 function filmControls(p, redraw) {
@@ -165,25 +232,26 @@ function parseSeries(value, unit) {
     unit,
   };
 }
-function create() {
+function create(initial = "", immediate = false, expanded = false) {
   dialog(
-    "AI 导演工作流",
+    "一句话生成视频",
     `
  <form id="brief">
- <label for="idea">这部短片想回答什么问题？</label>
- <input id="idea" required maxlength="150" placeholder="例如，为什么在月球背面听不到地球的广播？">
- <div class="row"><label>视觉方向<select id="look"><option value="7">深空观测 · 科幻</option><option value="8">光影纪实 · 数据</option><option value="9">微观世界 · 科普</option><option value="6">立体剧场 · 人物</option></select></label>
+ <textarea id="idea" required maxlength="500" aria-label="视频主题" placeholder="用一句话描述你想拍的内容，例如：用 90 秒解释为什么白天也能看到月亮。"></textarea>
+ <div class="modeRow"><select id="engine" aria-label="生成引擎"><option value="astra">GPT-6.3 Astra · 联网查证</option><option value="local">Qwen3 · 本地离线</option></select><small id="privacy">使用本机 Codex 登录，提示词和资料将发送到云端</small></div>
+ <details id="advanced"><summary>高级设置 · 选填</summary>
+ <div class="row"><label>视觉方向<select id="look"><option value="0">AI 自动选择</option><option value="7">深空观测 · 科幻</option><option value="8">光影纪实 · 数据</option><option value="9">微观世界 · 科普</option><option value="6">立体剧场 · 人物</option></select></label>
  <label>片长<select id="seconds"><option>30</option><option>60</option><option selected>90</option><option>120</option></select></label>
  <label>目标观众<input id="who" maxlength="80" value="普通观众"></label></div>
  <label>资料与创作要求</label>
- <textarea id="facts" maxlength="1800" placeholder="填写关键事实，也可按每镜一行提供要点。模型不会自动联网查证。"></textarea>
+ <textarea id="facts" maxlength="1800" placeholder="填写关键事实，也可按每镜一行提供要点。"></textarea>
  <details><summary>数据与来源 · 选填</summary>
  <textarea id="series" placeholder="粘贴三列数据，用逗号或制表符分隔，例如&#10;年份,方案甲,方案乙&#10;第一年,10,8&#10;第二年,13,15"></textarea>
  <input id="unit" placeholder="单位" maxlength="10"></details>${sourceField("source")}
  <div class="row"><label>旁白<select id="narrator"><option value="0">无人声</option><option value="5">Kokoro · 女声</option><option value="62">Kokoro · 男声</option></select></label>
- <label>配乐<select id="track">${scores.map((n, i) => '<option value="' + i + '">' + n + "</option>").join("")}<option value="">无配乐</option></select></label>
+ <label>配乐<select id="track"><option value="auto">AI 自动配乐</option>${scores.map((n, i) => '<option value="' + i + '">' + n + "</option>").join("")}<option value="">无配乐</option></select></label>
  <label>字幕<select id="subtitle"><option value="#fffdf4">暖白</option><option value="#ffe09c">浅金</option><option value="#b5edff">冰蓝</option><option value="">不显示</option></select></label></div>
- <div class="bar"><small id="estimate">90 秒 · 15 镜 · 16:9</small><button class="primary" id="go">${icon("sparkles")}生成影片</button></div>
+ </details><div class="bar"><small id="estimate">90 秒 · 15 镜 · 16:9</small><button class="primary" id="go">${icon("sparkles")}生成影片</button></div>
  </form>
  <section id="processing" hidden><p id="stepName"></p><progress max="6" value="0"></progress><p id="treatment"></p><div id="reel"></div></section>
  <p role="alert" id="failure"></p>`,
@@ -192,11 +260,24 @@ function create() {
   const form = $("#brief"),
     panel = $("#processing"),
     fail = $("#failure");
+  $("#idea").value = initial;
+  $("#advanced").open = expanded;
+  $("#idea").focus();
+  $("#idea").onkeydown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  };
+  $("#engine").onchange = () => {
+    $("#privacy").textContent =
+      $("#engine").value === "astra"
+        ? "使用本机 Codex 登录，提示词和资料将发送到云端"
+        : "仅在本机处理，不进行网络查证";
+  };
   $("#seconds").onchange = (e) =>
     ($("#estimate").textContent =
       e.target.value + " 秒 · " + e.target.value / 6 + " 镜 · 16:9");
-  $("#look").onchange = (e) =>
-    ($("#track").value = { 6: "3", 7: "0", 8: "3", 9: "2" }[e.target.value]);
   if (!state.sound.voice) $("#narrator").disabled = true;
   const alive = () => form.isConnected && dlg.open;
   function step(n, msg) {
@@ -209,12 +290,32 @@ function create() {
     fail.textContent = "";
     try {
       const topic = $("#idea").value.trim(),
-        theme = +$("#look").value,
-        count = +$("#seconds").value / 6,
+        online = $("#engine").value === "astra";
+      const requested = topic.match(/(?:^|[^0-9])(30|60|90|120)\s*秒/)?.[1];
+      const count =
+        Number(immediate && requested ? requested : $("#seconds").value) / 6;
+      let theme = +$("#look").value,
         sid = +$("#narrator").value;
+      if (!online && topic.length > 150)
+        throw Error("离线模式主题最多 150 字，请将详细内容放入资料栏");
+      if (!online && !theme)
+        theme = /星|宇宙|太空|月球|天文/.test(topic)
+          ? 7
+          : /细胞|基因|分子|物理/.test(topic)
+            ? 9
+            : 8;
+      if (
+        immediate &&
+        state.sound.voice &&
+        !/不要|不用|无需|无旁白|纯音乐/.test(topic) &&
+        /旁白|配音/.test(topic)
+      )
+        sid = /男声/.test(topic) ? 62 : 5;
       if (!topic) throw Error("请输入主题");
       const data = parseSeries($("#series").value, $("#unit").value.trim()),
-        source = readSources($("#source"));
+        manual = readSources($("#source"));
+      let source = manual;
+
       const brief = {
         topic,
         theme,
@@ -224,23 +325,67 @@ function create() {
         notes: $("#facts").value.trim(),
         voice: !!sid,
       };
-      const soundtrackId = $("#track").value,
+      let soundtrackId = $("#track").value,
         color = $("#subtitle").value;
       form.hidden = true;
       panel.hidden = false;
       $("#reel").replaceChildren();
       $("#treatment").textContent = "";
-      step(1, "梳理资料，构建叙事");
-      const outline = await api("generate", brief);
-      step(2, "编写逐镜解说，核算对照数据");
+      let outline, scenes, model, seed, research;
+      if (online) {
+        const controller = new AbortController();
+        stop = () => controller.abort();
+        step(1, "GPT-6.3 Astra 正在检索公开资料");
+        const plan = await researchPlan(
+          brief,
+          controller.signal,
+          ({ searches, links }) => {
+            if (searches)
+              step(
+                2,
+                "已进行 " +
+                  searches +
+                  " 次检索与查阅，打开 " +
+                  links +
+                  " 个网页，正在核对资料并编排分镜",
+              );
+          },
+        );
+        ({ outline, scenes, model, seed, research, theme } = plan);
+        if (soundtrackId === "auto")
+          soundtrackId = /无配乐|不加音乐|不要配乐/.test(topic)
+            ? ""
+            : String(plan.music);
+        const user = manual ? manual.split("\n") : [];
+        const titles = research.sources.map((x) => x.title);
+        const labels = [...new Set([...user, ...titles])];
+        source = labels
+          .slice(0, 4)
+          .map((s) => s.slice(0, Math.floor(216 / Math.min(labels.length, 4))))
+          .join("\n");
+        step(
+          3,
+          "已核对 " +
+            research.sources.length +
+            " 个来源，生成 " +
+            count +
+            " 个镜头",
+        );
+      } else {
+        step(1, "梳理资料，构建叙事");
+        outline = await api("generate", brief);
+        step(2, "编写逐镜解说，核算对照数据");
+        const script = await api("generate", { ...brief, outline });
+        step(3, "安排分镜和运镜");
+        ({ scenes, model, seed } = await api("generate", {
+          ...brief,
+          outline,
+          script,
+        }));
+        if (soundtrackId === "auto")
+          soundtrackId = { 6: "3", 7: "0", 8: "3", 9: "2" }[theme];
+      }
       $("#treatment").textContent = outline.question + "　" + outline.arc;
-      const script = await api("generate", { ...brief, outline });
-      step(3, "编排 " + count + " 个镜头与摄影机运动");
-      const { scenes, model, seed } = await api("generate", {
-        ...brief,
-        outline,
-        script,
-      });
       step(4, "合成场景，检查字幕和关键帧");
       const p = {
         id: crypto.randomUUID(),
@@ -254,7 +399,7 @@ function create() {
         captionColor: color || "#fffdf4",
         fontSize: 38,
         subtitles: !!color,
-        director: { seed, model, outline },
+        director: { seed, model, outline, research },
         date: Date.now(),
         sound: {
           sid,
@@ -311,4 +456,5 @@ function create() {
       fail.textContent = err.message;
     }
   };
+  if (immediate) form.requestSubmit();
 }

@@ -584,3 +584,145 @@ button[hidden] {
     padding: 6px 8px;
   }
 }
+#quick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #dbe5f7;
+  padding: 7px;
+  border-radius: 15px;
+  max-width: 59%;
+  box-shadow: 0 6px 20px #2146ab0a;
+}
+#quick:focus-within {
+  border-color: #7498ff;
+  box-shadow: 0 0 0 3px #3664ff12;
+}
+#quick input {
+  border: none;
+  outline: none;
+  flex: 1;
+  padding: 12px;
+  font-size: 15px;
+}
+#quick button {
+  padding: 12px 19px;
+  font-size: 15px;
+}
+.quickOptions,
+.modeRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.quickOptions {
+  margin-top: 15px;
+}
+.quickOptions button {
+  padding: 5px 0;
+  color: #3158bd;
+  font-size: 14px;
+}
+.quickOptions small,
+.modeRow small {
+  color: #536887;
+}
+.modeRow select {
+  width: auto;
+  background: #f3f6ff;
+  color: #3157ba;
+}
+.modeRow small {
+  flex: 1;
+  min-width: 150px;
+}
+#brief #idea {
+  height: 108px;
+  line-height: 1.65;
+  padding: 14px;
+  font-size: 16px;
+}
+#advanced {
+  border-block: 1px solid #edf0f7;
+  padding: 14px 0;
+}
+#brief #advanced {
+  margin-top: 18px;
+}
+#brief summary {
+  color: #2e4568;
+}
+#processing p {
+  overflow-wrap: anywhere;
+}
+.evidence {
+  padding: 13px 0 2px;
+  margin-top: 10px;
+  border-top: 1px solid #d8dfed;
+}
+.evidence summary {
+  cursor: pointer;
+  color: #4763b1;
+}
+.evidence a,
+.evidence p {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.evidence a {
+  margin: 14px 0 5px;
+  color: #315fce;
+}
+.watch .evidence :is(a, p, summary) {
+  color: #bed6ff;
+}
+@media (max-width: 1050px) {
+  #quick {
+    max-width: 70%;
+  }
+  .hero {
+    background-size:
+      46% auto,
+      cover;
+    background-position:
+      right -8% top,
+      center;
+  }
+}
+@media (max-width: 740px) {
+  .hero {
+    background-size:
+      35% auto,
+      cover;
+    background-position:
+      right -10px top 4px,
+      center;
+  }
+  .hero p {
+    margin-bottom: 14px;
+  }
+  #quick {
+    max-width: 100%;
+    padding: 5px;
+    gap: 1px;
+  }
+  #quick input {
+    padding: 9px 5px;
+    font-size: 14px;
+  }
+  #quick button {
+    font-size: 13px;
+    padding: 10px;
+  }
+  .quickOptions {
+    gap: 9px;
+  }
+  .quickOptions small {
+    font-size: 11px;
+  }
+  .modeRow {
+    gap: 7px;
+  }
+}

@@ -18,6 +18,7 @@ const fs = require("node:fs");
     if (mode === "export") await p.locator("article").first().click();
     else {
       await p.click("#create");
+      await p.selectOption("#engine", "local");
       if (mode === "data") {
         await p.selectOption("#look", "8");
         await p.selectOption("#seconds", "30");
@@ -26,7 +27,7 @@ const fs = require("node:fs");
           "#facts",
           "虚构的两个项目，比较每年的累计收入，甲在第三年被乙反超，标题和解说需明确是假设。",
         );
-        await p.click("#brief summary");
+        await p.click("#advanced details summary");
         await p.fill(
           "#series",
           "年份,项目甲,项目乙\n第一年,10,2\n第二年,22,16\n第三年,34,38\n第四年,46,63",
@@ -55,7 +56,7 @@ const fs = require("node:fs");
             "同一张照片里，装着不同年代的星光。",
           ].join("\n"),
         );
-        await p.click("#brief summary");
+        await p.click("#advanced details summary");
         await p.fill(
           "#source",
           "资料  /  NASA · Hubble, Observing Cosmic History",
