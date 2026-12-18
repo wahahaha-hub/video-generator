@@ -1,4 +1,4 @@
-﻿// Both generation and editing identify a shot by its rendered subject, not its camera.
+// Both generation and editing identify a shot by its rendered subject, not its camera.
 const Visuals = (() => {
   const collections = {
     6: "拱门 立楼 展台 天平 人群 城市 时钟 进度 轨道 网络 汇光 山脊 信号 年轮 路口 沙漏 传动 桥梁 台阶 棋盘",
@@ -85,7 +85,11 @@ const Visuals = (() => {
       missing = [];
     for (const row of p.scenes) {
       const key = id(row[0]);
-      if (!pool.includes(row[0]) || used.has(key)) missing.push(row);
+      if (
+        (!pool.includes(row[0]) && !Object.hasOwn(p.artwork || {}, row[0])) ||
+        used.has(key)
+      )
+        missing.push(row);
       else used.add(key);
     }
     // Reserve all unique AI selections before assigning alternatives to repeats.

@@ -1,4 +1,4 @@
-﻿// Four original seamless instrumental loops. Render with node score.js and FFmpeg.
+// Four original seamless instrumental loops. Render with node score.js and FFmpeg.
 const { execFileSync } = require("node:child_process");
 const tracks = [
   [92, [0, 7, 9, 5], [0, 2, 1, 4, 3, 1, 2, 1], 0.22],
@@ -6,7 +6,26 @@ const tracks = [
   [74, [5, 4, 9, 7], [3, 2, 1, 2, 4, 3, 1, 0], 0],
   [104, [2, 7, 0, 9], [0, 3, 2, 1, 3, 2, 4, 2], 0.48],
 ];
+const output = process.argv[2];
+const style = Number(process.argv[3]);
 tracks.forEach(([tempo, roots, melody, beat], id) => {
+  if (output && id !== style) return;
+  if (output) {
+    const pick = (items) =>
+      items[require("node:crypto").randomInt(items.length)];
+    tempo += require("node:crypto").randomInt(-7, 8);
+    roots = [
+      pick([0, 5, 9]),
+      pick([2, 4, 7]),
+      pick([5, 9, 2]),
+      pick([0, 4, 7]),
+      pick([5, 9]),
+      pick([4, 7]),
+      pick([2, 5]),
+      0,
+    ];
+    melody = Array.from({ length: 32 }, () => pick([0, 1, 2, 3, 4]));
+  }
   const rate = 44100,
     q = 60 / tempo,
     len = Math.round(q * 64 * rate),
@@ -50,7 +69,7 @@ tracks.forEach(([tempo, roots, melody, beat], id) => {
     }
   }
   for (let bar = 0; bar < 16; bar++) {
-    const base = roots[bar % 4],
+    const base = roots[bar % roots.length],
       minor = [2, 4, 9].includes(base),
       start = bar * 4;
     const notes = [
@@ -69,7 +88,8 @@ tracks.forEach(([tempo, roots, melody, beat], id) => {
       const pos = start + j * 0.5 + (j % 2 && id === 3 ? 0.055 : 0);
       if ((j % 2 === 0 || id === 1 || bar % 4 === 3) && !(id === 2 && j % 4)) {
         const pitch =
-          notes[melody[(j + bar * 2) % 8]] + (bar % 8 >= 4 ? 12 : 0);
+          notes[melody[(j + bar * (output ? 5 : 2)) % melody.length]] +
+          (bar % 8 >= 4 ? 12 : 0);
         sound(
           "bell",
           pitch,
@@ -108,7 +128,7 @@ tracks.forEach(([tempo, roots, melody, beat], id) => {
       "44100",
       "-b:a",
       "160k",
-      "public/score" + id + ".mp3",
+      output || "public/score" + id + ".mp3",
     ],
     { input: Buffer.from(out.buffer) },
   );

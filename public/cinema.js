@@ -323,6 +323,12 @@ function cinema(canvas, p, t) {
       c.rotate((dolly - 0.5) * 0.28);
     const glow = (x, y, n, color) => flare(c, x, y, n, color);
     const progress = smooth(f * 1.35);
+    if (kind.startsWith("原创·") && p.artwork?.[kind]) {
+      drawIllustration(c, p.artwork[kind], f, s, accent, other);
+      c.restore();
+      c.restore();
+      return;
+    }
     if (
       drawUnique(c, kind, {
         seed,
@@ -1910,4 +1916,55 @@ function lunarShot(c, kind, seed, f, t) {
       c.fillStyle = ["#4b414f", "#272941", "#101a2a"][layer];
       c.fill();
     }
+}
+
+// Only SVG path data is accepted. No generated HTML or JavaScript is executed.
+const illustratedPaths = new WeakMap();
+function drawIllustration(c, art, f, s, accent, other) {
+  let layers = illustratedPaths.get(art);
+  if (!layers) {
+    layers = art.layers.map((d) => ({
+      outline: new Path2D(d),
+      closed: /[zZ]\s*$/.test(d),
+    }));
+    illustratedPaths.set(art, layers);
+  }
+  halo(c, 0, 0, 490, accent, 0.17);
+  c.save();
+  c.translate(-480, -270);
+  layers.forEach(({ outline, closed }, i) => {
+    const depth = (i + 1) / layers.length,
+      hue = i % 3 === 1 ? other : accent;
+    const a = smooth((f - depth * 0.1) * 4.6);
+    c.save();
+    c.globalAlpha *= a;
+    c.translate(
+      (depth - 0.5) * 11 * Math.sin(s),
+      18 * (1 - a) + 3 * depth * Math.cos(s * 0.75),
+    );
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    c.shadowColor = hue + "80";
+    c.shadowBlur = closed ? 4 : 8;
+    if (closed) {
+      const fill = c.createLinearGradient(260, 50, 660, 480);
+      fill.addColorStop(0, hue + "91");
+      fill.addColorStop(0.34, hue + "41");
+      fill.addColorStop(0.69, "#0b1b32e7");
+      fill.addColorStop(1, hue + "72");
+      c.fillStyle = fill;
+      c.fill(outline, "evenodd");
+    }
+    c.strokeStyle = hue;
+    c.lineWidth = closed ? 1.35 : 2.4;
+    c.stroke(outline);
+    c.shadowBlur = 0;
+    c.strokeStyle = "#ffffffaf";
+    c.lineWidth = 1.25;
+    c.setLineDash([36, 860]);
+    c.lineDashOffset = -f * 896 + i * 113;
+    c.stroke(outline);
+    c.restore();
+  });
+  c.restore();
 }

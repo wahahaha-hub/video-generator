@@ -140,14 +140,14 @@ function canonical(url) {
     query.toString()
   );
 }
-async function online(d, signal, notify = () => {}) {
+async function run(prompt, signal, notify, drawing = false) {
   const exe = binary();
   if (!exe) throw Error("找不到 Codex CLI，请在生成引擎中查看配置");
-  const prompt = makePrompt(d);
+
   const cwd = path.join(os.tmpdir(), "frame-video-research");
   fs.mkdirSync(cwd, { recursive: true });
   const args = [
-    "--search",
+    ...(drawing ? ["-c", "web_search=disabled"] : ["--search"]),
     "exec",
     "--ephemeral",
     "--ignore-user-config",
@@ -166,7 +166,10 @@ async function online(d, signal, notify = () => {}) {
     model,
     "--json",
     "--output-schema",
-    path.join(__dirname, "research.schema.json"),
+    path.join(
+      __dirname,
+      drawing ? "drawing.schema.json" : "research.schema.json",
+    ),
     "-",
   ];
   const env = { ...process.env };
@@ -224,6 +227,14 @@ async function online(d, signal, notify = () => {}) {
       "GPT-6.3 Astra 联网生成失败，请检查 Codex 登录、模型权限和网络后再试。",
     );
   }
+  return { raw, searches, opened };
+}
+async function online(d, signal, notify = () => {}) {
+  const { raw, searches, opened } = await run(makePrompt(d), signal, notify);
   return result(raw, d.count, searches, opened, d.theme, d.data);
 }
-module.exports = { binary, model, online, result };
+async function illustrate(prompt, signal) {
+  const { raw } = await run(prompt, signal, () => {}, true);
+  return JSON.parse(raw).illustrations;
+}
+module.exports = { illustrate, binary, model, online, result };

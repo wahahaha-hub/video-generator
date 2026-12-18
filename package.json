@@ -4,7 +4,7 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "test": "node smoke.cjs",
+    "test": "node library-test.cjs && node smoke.cjs",
     "start": "node server.js"
   },
   "keywords": [],

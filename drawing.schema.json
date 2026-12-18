@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "illustrations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": ["subject", "layers"]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": ["illustrations"]
+}

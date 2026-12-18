@@ -1,4 +1,4 @@
-﻿const scores = ["微光 · 科普", "脉冲 · 科技", "远山 · 舒缓", "午后 · 轻快"];
+const scores = ["微光 · 科普", "脉冲 · 科技", "远山 · 舒缓", "午后 · 轻快"];
 function soundSettings(p) {
   if (p.sound?.label?.includes("MusicGen"))
     return { ...p.sound, label: "", music: "" };
@@ -182,6 +182,17 @@ function soundEditor(p) {
   function add(file, name) {
     el("score").add(new Option(name, file));
     el("score").value = s.music = file;
+  }
+  for (const opt of el("score").options) {
+    const id = opt.value.match(/^\/score([0-3])/)?.[1];
+    if (
+      id &&
+      opt.value !== s.music &&
+      state.occupiedMusic?.[id]?.some((owner) => owner !== p.id)
+    ) {
+      opt.disabled = true;
+      opt.textContent += " · 其他作品已用";
+    }
   }
   if (s.music.startsWith("/audio/")) add(s.music, s.label || "作品配乐");
   for (const [id, prop] of Object.entries({

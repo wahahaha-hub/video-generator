@@ -13,6 +13,8 @@
       await r.fulfill({
         json: {
           ...state,
+          occupiedMusic: [],
+          visualOwners: {},
           projects: [
             {
               name: "配音检查",

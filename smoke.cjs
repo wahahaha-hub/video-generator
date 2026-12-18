@@ -184,6 +184,28 @@ const path = require("node:path");
       }),
       400,
     );
+    const crossChecks = await p.evaluate(async () => {
+      const saveCheck = async (draft, publish) => {
+        const r = await fetch("/save", {
+          method: "POST",
+          headers: { "X-Token": state.token },
+          body: JSON.stringify({ projects: [draft], publish }),
+        });
+        return r.status;
+      };
+      const clone = structuredClone(items[0]);
+      clone.id = crypto.randomUUID();
+      clone.sound.music = "";
+      const music = structuredClone(items[1]);
+      music.sound.music = items[0].sound.music;
+      const snapshot = { ...clone, id: items[1].id };
+      return [
+        await saveCheck(clone),
+        await saveCheck(music),
+        await saveCheck(items[1], snapshot),
+      ];
+    });
+    assert.deepEqual(crossChecks, [400, 400, 400]);
     const validate = await p.evaluate(() => {
       const counts = [6, 7, 8, 9].map((theme) => {
         const film = Visuals.arrange({
@@ -324,7 +346,11 @@ const path = require("node:path");
     await p.click("#edit");
     await p.selectOption("#scene", { index: 3 });
     await p.selectOption("#movement", "环绕");
-    assert.equal(await p.locator("#tag option:disabled").count(), 14);
+    assert.ok((await p.locator("#tag option:disabled").count()) >= 15);
+    assert.equal(
+      await p.locator('#tag option[value="天平"]').isDisabled(),
+      true,
+    );
     await p.fill("#title", "检查镜头");
     await p.click("#save");
     await p.click("#publish");

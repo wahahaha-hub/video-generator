@@ -258,6 +258,29 @@ async function direct(d) {
   throw Error("分镜质检未通过。" + reason);
 }
 module.exports = {
+  async illustrate(prompt, n) {
+    const job = queue.then(() =>
+      generate(prompt, {
+        type: "object",
+        properties: {
+          illustrations: {
+            type: "array",
+            minItems: n,
+            maxItems: n,
+            items: {
+              type: "object",
+              properties: {
+                subject: str,
+                layers: { type: "array", minItems: 4, maxItems: 9, items: str },
+              },
+            },
+          },
+        },
+      }),
+    );
+    queue = job.catch(() => {});
+    return (await job).illustrations;
+  },
   name,
   ready,
   direct(d) {

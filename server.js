@@ -22,6 +22,34 @@ const director = require("./director.cjs");
 const research = require("./research.cjs");
 let researching = false;
 const Visuals = require("./public/visuals.js");
+const library = require("./library.cjs");
+function usage() {
+  const visualOwners = {};
+  for (const [k, owner] of Object.entries(db.owners || {}))
+    if (k.startsWith("visual:")) visualOwners[k.slice(7)] = owner;
+  for (const record of db.projects)
+    if (!record.director && record.theme === 6) {
+      for (const row of record.scenes) {
+        const subject = { 门: "拱门", 楼: "立楼", 柱: "立楼", 人: "人群" }[
+          row[0].split("|")[0]
+        ];
+        if (subject) visualOwners[subject] = record.id;
+      }
+    }
+  const occupiedMusic = [0, 1, 2, 3].map((i) => {
+    const path = "/score" + i + ".mp3",
+      owner = db.owners?.[library.fingerprint(path)];
+    return [
+      ...new Set(
+        [...db.projects, ...Object.values(db.pages)]
+          .filter((p) => library.musicOf(p) === path)
+          .map((p) => p.id)
+          .concat(owner ? [owner] : []),
+      ),
+    ];
+  });
+  return { visualOwners, occupiedMusic };
+}
 const assets = {
   "/visuals.js": "public/visuals.js",
   "/master.js": "public/master.js",
@@ -110,6 +138,7 @@ http
       if (path === "/state")
         return json({
           projects: db.projects,
+          ...usage(),
           sound: sound.ready,
           token,
           online: { model: research.model, installed: !!research.binary() },
@@ -150,6 +179,11 @@ http
         }
         return;
       }
+      if (path === "/allocate") {
+        const ctl = new AbortController();
+        res.on("close", () => ctl.abort());
+        return json(await library.allocate(db, d, ctl.signal));
+      }
       if (path === "/speech") return json(await sound.produce(path, d));
       if (path === "/save") {
         if (!Array.isArray(d.projects) || !d.projects[0]?.id)
@@ -158,6 +192,29 @@ http
         for (const p of [latest, d.publish])
           if (p?.director && !Visuals.valid(p.scenes))
             throw Error("分镜素材重复，请换用未使用的画面");
+        if (d.publish && d.publish.id !== latest.id)
+          throw Error("发布版本与草稿不匹配");
+        if (
+          d.publish &&
+          Boolean(d.publish.director) !== Boolean(latest.director)
+        )
+          throw Error("发布类型不匹配");
+        const old = db.projects.find((x) => x.id === latest.id);
+        if (!latest.director && (!old || old.director))
+          throw Error("新影片必须由 AI 生成");
+        const claims = [
+          ...library.check(db, latest),
+          ...library.check(db, d.publish),
+        ];
+        if (old?.director) {
+          const prev = Visuals.arrange(structuredClone(old));
+          for (const row of prev.scenes)
+            claims.push(...library.keys(prev, row));
+          for (const url of [prev.sound?.music, prev.sound?.voice])
+            if (url) claims.push(library.fingerprint(url));
+        }
+        db.owners ??= {};
+        for (const key of claims) db.owners[key] ??= latest.id;
         db.projects = [
           latest,
           ...(db.projects || []).filter((x) => x.id !== latest.id),
@@ -165,7 +222,7 @@ http
         if (d.publish) db.pages[d.publish.id] = d.publish;
         if (d.offline) delete db.pages[d.offline];
         save();
-        return json(true);
+        return json(usage());
       }
       if (path === "/generate") return json(await director.direct(d));
       json(null, 404);

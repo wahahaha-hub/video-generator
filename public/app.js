@@ -1,4 +1,4 @@
-﻿const $ = (q) => document.querySelector(q),
+const $ = (q) => document.querySelector(q),
   main = $("main"),
   dlg = $("dialog");
 const icon = (n) => '<i data-lucide="' + n + '"></i>',
@@ -49,12 +49,13 @@ dlg.onclose = () => {
   stop();
   if (dlg.querySelector("aside")) document.body.append($("aside"));
 };
-async function api(route, data) {
+async function api(route, data, signal) {
   const r = await fetch(
     "/" + route,
     data
       ? {
           method: "POST",
+          signal,
           headers: { "X-Token": state.token },
           body: JSON.stringify(data),
         }
@@ -261,13 +262,33 @@ function cards() {
             编辑分镜: () => edit(p),
             ...(p.director
               ? {
-                  复制作品: () =>
-                    edit({
-                      ...p,
-                      name: p.name + " 副本",
-                      id: crypto.randomUUID(),
-                      live: null,
-                    }),
+                  复制并重绘: async () => {
+                    const draft = structuredClone(p);
+                    draft.name += " 副本";
+                    draft.id = crypto.randomUUID();
+                    draft.live = null;
+                    draft.director.seed = crypto.getRandomValues(
+                      new Uint32Array(1),
+                    )[0];
+                    draft.sound = soundSettings(draft);
+                    draft.sound.voice = "";
+                    draft.sound.sid = 0;
+                    const cancel = new AbortController();
+                    dialog(
+                      "复制并重绘",
+                      "<p>正在生成独立画面与配乐。副本不复用原旁白，可在编辑时选择其他音色。关闭窗口将取消任务。</p>",
+                    );
+                    stop = () => cancel.abort();
+                    try {
+                      const copy = await api("allocate", draft, cancel.signal);
+                      if (!cancel.signal.aborted) edit(copy);
+                    } catch (e) {
+                      if (!cancel.signal.aborted) {
+                        dlg.close();
+                        toast(e.message);
+                      }
+                    }
+                  },
                 }
               : {}),
             发布视频: () => publish(p),
@@ -291,8 +312,12 @@ function hideMenu() {
 }
 document.addEventListener("click", hideMenu);
 async function save(p, extra = {}) {
+  if (p.artwork)
+    for (const name of Object.keys(p.artwork))
+      if (!p.scenes.some((s) => s[0] === name)) delete p.artwork[name];
   const next = [p, ...items.filter((x) => x.id !== p.id)];
-  await api("save", { projects: [p], ...extra });
+  const response = await api("save", { projects: [p], ...extra });
+  if (response?.visualOwners) Object.assign(state, response);
   items = next;
   render();
 }
@@ -344,6 +369,13 @@ function edit(source) {
       const used = new Set(
         p.scenes.filter((_, j) => i !== j).map((s) => Visuals.id(s[0])),
       );
+      for (const project of items)
+        for (const film of [project, project.live]) {
+          if (!film?.director || film.id === p.id) continue;
+          for (const row of film.scenes) used.add(Visuals.id(row[0]));
+        }
+      for (const [k, owner] of Object.entries(state.visualOwners || {}))
+        if (owner !== p.id) used.add(k);
       for (const opt of $("#tag").options) {
         opt.disabled = used.has(Visuals.id(opt.value));
         opt.textContent = opt.value + (opt.disabled ? " · 已使用" : "");

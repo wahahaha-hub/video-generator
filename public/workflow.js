@@ -169,7 +169,10 @@ function filmControls(p, redraw) {
   select.disabled = true;
   $("#add").hidden = true;
   $("#less").hidden = true;
-  const visuals = Visuals.choices(p.theme, p.data, true);
+  const visuals = [
+    ...Object.keys(p.artwork || {}),
+    ...Visuals.choices(p.theme, p.data, true),
+  ];
   const picker = document.createElement("select");
   picker.id = "tag";
   for (const kind of visuals) picker.add(new Option(kind, kind));
@@ -177,7 +180,7 @@ function filmControls(p, redraw) {
   $("#title").placeholder = "镜头名（仅剪辑可见）";
   $("#title").parentElement.insertAdjacentHTML(
     "beforebegin",
-    "<small>画面主体每片只用一次。镜头名称仅供编辑，解说文字通过字幕呈现。</small>",
+    "<small>同一画面主体不能跨作品复用。镜头名称仅供编辑，解说文字通过字幕呈现。</small>",
   );
   $("#title").title = "仅供分镜管理，不显示在成片中";
   $("#tag").title = "AI 导演选取的画面主体";
@@ -260,6 +263,9 @@ function create(initial = "", immediate = false, expanded = false) {
   const form = $("#brief"),
     panel = $("#processing"),
     fail = $("#failure");
+  for (const opt of $("#track").options)
+    if (/^[0-3]$/.test(opt.value) && state.occupiedMusic?.[opt.value]?.length)
+      opt.textContent += " · 重新编曲";
   $("#idea").value = initial;
   $("#advanced").open = expanded;
   $("#idea").focus();
@@ -386,7 +392,7 @@ function create(initial = "", immediate = false, expanded = false) {
           soundtrackId = { 6: "3", 7: "0", 8: "3", 9: "2" }[theme];
       }
       $("#treatment").textContent = outline.question + "　" + outline.arc;
-      step(4, "合成场景，检查字幕和关键帧");
+
       const p = {
         id: crypto.randomUUID(),
         name: outline.title || topic,
@@ -412,9 +418,15 @@ function create(initial = "", immediate = false, expanded = false) {
           music: soundtrackId === "" ? "" : "/score" + soundtrackId + ".mp3",
         },
       };
+      step(4, "检查全库素材，重绘重复主体并匹配专属配乐");
+      const drawing = new AbortController();
+      stop = () => drawing.abort();
+      Object.assign(p, await api("allocate", p, drawing.signal));
+      if (!alive()) return;
       scheduleCredits(p);
       if (p.scenes.length !== count || duration(p) !== count * 6)
         throw Error("时间轴校验失败");
+      step(4, "合成场景，检查字幕和关键帧");
       for (let j = 0; j < count; j++) {
         if (!alive()) return;
         const canvas = document.createElement("canvas");
