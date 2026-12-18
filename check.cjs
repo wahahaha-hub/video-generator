@@ -106,7 +106,9 @@ const fs = require("node:fs");
     await p.waitForSelector("#mp4:enabled");
     const dl = p.waitForEvent("download", { timeout: 480000 });
     await p.click("#mp4");
-    await (await dl).saveAs("film-master.mp4");
+    const dest = process.env.EXPORT_FILE || "film-master.mp4";
+    await (await dl).saveAs(dest);
+    assert.ok(fs.statSync(dest).size <= 40000000, "MP4 over 40 MB");
     console.log("MP4 exported");
   } finally {
     await b.close();

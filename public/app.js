@@ -425,7 +425,7 @@ function preview(p) {
   dialog(
     p.name,
     player +
-      '<div class="bar"><button id="mp4" title="适合手机播放、剪辑和发布">' +
+      '<div class="bar"><button id="mp4" title="按时长自动压缩，文件不超过 40 MB">' +
       icon("download") +
       '导出 MP4</button><button id="export" title="适合浏览器播放">' +
       icon("download") +
@@ -574,7 +574,12 @@ function playback(p, root) {
     seek,
     ...root.querySelectorAll("#mix,#edit,#publish,#share"),
   ];
-  function record(button, format) {
+  function record(
+    button,
+    format,
+    rate = mp4Budget(total, !!output).video,
+    attempt = 0,
+  ) {
     const mimeType =
       format === "mp4"
         ? "video/mp4;codecs=avc1.420028" + (output ? ",mp4a.40.2" : "")
@@ -602,7 +607,8 @@ function playback(p, root) {
       if (output) stream.addTrack(output.stream.getAudioTracks()[0].clone());
       rec = new MediaRecorder(stream, {
         mimeType,
-        videoBitsPerSecond: 12000000,
+        videoBitsPerSecond: format === "mp4" ? rate : 12000000,
+        ...(format === "mp4" && output ? { audioBitsPerSecond: 128000 } : {}),
       });
       rec.ondataavailable = (e) => {
         if (e.data.size) chunks.push(e.data);
@@ -611,10 +617,16 @@ function playback(p, root) {
       rec.onstop = () => {
         if (failed) return;
         if (!chunks.length) return fail();
+        const file = new Blob(chunks, { type: "video/" + format });
+        if (format === "mp4" && file.size > MP4_LIMIT) {
+          reset();
+          if (abort.signal.aborted) return;
+          if (attempt >= 2)
+            return toast("无法压缩到 40 MB 以内，请缩短视频或更换浏览器");
+          return record(button, format, nextRate(rate, file.size), attempt + 1);
+        }
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(
-          new Blob(chunks, { type: "video/" + format }),
-        );
+        a.href = URL.createObjectURL(file);
         a.download = p.name + "." + format;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -625,7 +637,9 @@ function playback(p, root) {
       paint();
       rec.start();
       controls.forEach((el) => (el.disabled = true));
-      button.textContent = "导出中，请保持页面可见";
+      button.textContent = attempt
+        ? "重新压缩中，请保持页面可见"
+        : "导出中，请保持页面可见";
       toggle(true);
     } catch {
       fail();
@@ -638,12 +652,20 @@ function playback(p, root) {
     mp4.textContent = "准备音轨…";
     let realtime = false;
     try {
-      const file = await renderMaster(canvas, p, abort.signal, (ratio) => {
-        t = ratio * total;
-        seek.value = t;
-        $("#clock").textContent = time(t) + " / " + time(total);
-        mp4.textContent = "逐帧导出 " + Math.floor(ratio * 100) + "%";
-      });
+      const file = await renderMaster(
+        canvas,
+        p,
+        abort.signal,
+        (ratio, attempt) => {
+          t = ratio * total;
+          seek.value = t;
+          $("#clock").textContent = time(t) + " / " + time(total);
+          mp4.textContent =
+            (attempt ? "重新压缩 " : "逐帧导出 ") +
+            Math.floor(ratio * 100) +
+            "%";
+        },
+      );
       if (abort.signal.aborted) return;
       if (!file) {
         realtime = true;

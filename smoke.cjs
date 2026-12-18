@@ -90,6 +90,41 @@ const path = require("node:path");
       return r.status;
     });
     assert.equal(noFallback, 404);
+    const cap = await p.evaluate(async () => {
+      const budgets = [30, 60, 90, 120, 720].flatMap((seconds) =>
+        [true, false].map((audio) => {
+          const b = mp4Budget(seconds, audio);
+          return b.video > 0 && ((b.video + b.audio) * seconds) / 8 < 40000000;
+        }),
+      );
+      const initial = window.encodeMaster;
+      const rates = [];
+      let refused = false;
+      try {
+        window.encodeMaster = async (_, project, signal, update, budget) => {
+          rates.push(budget.video);
+          return { size: rates.length === 2 ? 40000000 : 40000001 };
+        };
+        const encode = () =>
+          renderMaster(null, items[0], new AbortController().signal, () => {});
+        const exact = await encode();
+        try {
+          await encode();
+        } catch (e) {
+          refused = e.message.includes("40 MB");
+        }
+        return [
+          budgets.every(Boolean),
+          exact.size,
+          rates[0] > rates[1],
+          refused,
+          rates.length,
+        ];
+      } finally {
+        window.encodeMaster = initial;
+      }
+    });
+    assert.deepEqual(cap, [true, 40000000, true, true, 5]);
     assert.equal(
       await p.evaluate(async () => {
         const duplicate = structuredClone(items[0]);

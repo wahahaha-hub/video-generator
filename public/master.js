@@ -1,5 +1,36 @@
-﻿// Advance the scene clock by frame index, independently of display refresh or GPU load.
+// Decimal MB. Leave headroom for the container and encoder rate variation.
+const MP4_LIMIT = 40_000_000;
+function mp4Budget(seconds, withAudio) {
+  const audio = withAudio ? 128000 : 0;
+  const video = Math.min(
+    12000000,
+    Math.floor((MP4_LIMIT * 0.94 * 8) / seconds) - audio,
+  );
+  return { video, audio };
+}
+function nextRate(rate, size) {
+  if (size <= MP4_LIMIT) return rate;
+  return Math.floor(((rate * MP4_LIMIT) / size) * 0.88);
+}
 async function renderMaster(canvas, project, signal, progress) {
+  const sound = soundSettings(project);
+  const budget = mp4Budget(duration(project), !!(sound.voice || sound.music));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    signal.throwIfAborted();
+    const file = await encodeMaster(
+      canvas,
+      project,
+      signal,
+      (f) => progress(f, attempt),
+      budget,
+    );
+    if (!file || file.size <= MP4_LIMIT) return file;
+    budget.video = nextRate(budget.video, file.size);
+  }
+  throw Error("无法压缩到 40 MB 以内，请缩短视频或更换浏览器");
+}
+// Advance the scene clock by frame index, independently of display refresh or GPU load.
+async function encodeMaster(canvas, project, signal, progress, budget) {
   const fps = 30,
     rate = 48000,
     channels = 2;
@@ -7,7 +38,7 @@ async function renderMaster(canvas, project, signal, progress) {
     codec: "avc1.640028",
     width: canvas.width,
     height: canvas.height,
-    bitrate: 12000000,
+    bitrate: budget.video,
     framerate: fps,
     avc: { format: "avc" },
     latencyMode: "realtime",
@@ -16,7 +47,7 @@ async function renderMaster(canvas, project, signal, progress) {
     codec: "mp4a.40.2",
     numberOfChannels: channels,
     sampleRate: rate,
-    bitrate: 192000,
+    bitrate: budget.audio,
   };
   const sound = soundSettings(project),
     hasSound = !!(sound.voice || sound.music);
