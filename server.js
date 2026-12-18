@@ -19,7 +19,9 @@ if (db.projects === null) {
 const token = crypto.randomUUID();
 const sound = require("./sound.cjs");
 const director = require("./director.cjs");
+const Visuals = require("./public/visuals.js");
 const assets = {
+  "/visuals.js": "public/visuals.js",
   "/master.js": "public/master.js",
   "/mux.js": "node_modules/mp4-muxer/build/mp4-muxer.js",
   "/workflow.js": "public/workflow.js",
@@ -126,6 +128,9 @@ http
         if (!Array.isArray(d.projects) || !d.projects[0]?.id)
           throw Error("缺少作品");
         const latest = d.projects[0];
+        for (const p of [latest, d.publish])
+          if (p?.director && !Visuals.valid(p.scenes))
+            throw Error("分镜素材重复，请换用未使用的画面");
         db.projects = [
           latest,
           ...(db.projects || []).filter((x) => x.id !== latest.id),

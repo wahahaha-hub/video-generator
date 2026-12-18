@@ -466,7 +466,8 @@ function buildStudio() {
         m.fill === "#fff" ? 0 : 8,
       );
     }
-    print(title, 640, 74 - 12 * (1 - ease(u * 2)), 55, "#3a302c", 940, 0);
+    if (!p.director)
+      print(title, 640, 74 - 12 * (1 - ease(u * 2)), 55, "#3a302c", 940, 0);
     if (!p.director)
       print(
         (p.director ? "" : "假设  ") +

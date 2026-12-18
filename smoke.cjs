@@ -90,6 +90,63 @@ const path = require("node:path");
       return r.status;
     });
     assert.equal(noFallback, 404);
+    assert.equal(
+      await p.evaluate(async () => {
+        const duplicate = structuredClone(items[0]);
+        duplicate.scenes[1][0] = duplicate.scenes[0][0];
+        const response = await fetch("/save", {
+          method: "POST",
+          headers: { "X-Token": state.token },
+          body: JSON.stringify({ projects: [duplicate] }),
+        });
+        return response.status;
+      }),
+      400,
+    );
+    const validate = await p.evaluate(() => {
+      const counts = [6, 7, 8, 9].map((theme) => {
+        const film = Visuals.arrange({
+          theme,
+          director: true,
+          scenes: Array.from({ length: 20 }, () => [
+            "网络",
+            "标题",
+            "普通解说",
+            "侧移",
+          ]),
+        });
+        return new Set(film.scenes.map((s) => Visuals.id(s[0]))).size;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = 480;
+      canvas.height = 270;
+      const c = canvas.getContext("2d"),
+        labels = [];
+      const paint = c.fillText.bind(c);
+      c.fillText = (...args) => {
+        labels.push(args[0]);
+        paint(...args);
+      };
+      for (const kind of Visuals.choices(7, true, true)) {
+        const film = {
+          ...items[1],
+          scenes: [[kind, "标题不渲染", "字幕保留", "推近", "标注不渲染"]],
+          times: [6],
+        };
+        frame(canvas, film, 3);
+      }
+      return {
+        counts,
+        noLabels:
+          !labels.includes("标题不渲染") && !labels.includes("标注不渲染"),
+        caption: labels.includes("字幕保留"),
+      };
+    });
+    assert.deepEqual(validate, {
+      counts: [20, 20, 20, 20],
+      noLabels: true,
+      caption: true,
+    });
     const check = await p.evaluate(() => {
       const draft = items[0],
         lengths = shotLengths(draft.scenes);
@@ -100,7 +157,7 @@ const path = require("node:path");
         "拱门",
         "立楼",
         "展台",
-        "光路",
+        "汇光",
         "星图",
         "恒星",
         "星云",
@@ -186,6 +243,7 @@ const path = require("node:path");
     await p.click("#edit");
     await p.selectOption("#scene", { index: 3 });
     await p.selectOption("#movement", "环绕");
+    assert.equal(await p.locator("#tag option:disabled").count(), 14);
     await p.fill("#title", "检查镜头");
     await p.click("#save");
     await p.click("#publish");

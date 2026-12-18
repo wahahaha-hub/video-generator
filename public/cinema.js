@@ -138,7 +138,6 @@ function cinema(canvas, p, t) {
   if (p.endSeconds && t >= shotStart(p, p.scenes.length))
     return endTitles(canvas, p, t - shotStart(p, p.scenes.length));
   const c = canvas.getContext("2d"),
-    last = p.scenes.length - 1,
     i = atShot(p, t),
     u = t - shotStart(p, i),
     sec = p.times?.[i] || p.sec;
@@ -149,48 +148,65 @@ function cinema(canvas, p, t) {
     seed = p.director.seed;
   const accent = gold ? "#ffc67d" : green ? "#68ffd5" : "#7cdbff",
     other = gold ? "#96beff" : green ? "#ffb781" : "#ffc88c";
-  const space = surface("sky" + seed + accent, 1500, 900, (b) => {
-    b.fillStyle = gold ? "#0a0b18" : green ? "#04121b" : "#020712";
-    b.fillRect(0, 0, 1500, 900);
-    const rand = rng(seed);
-    halo(
-      b,
-      975,
-      350,
-      730,
-      gold ? "#3c384e" : green ? "#0b514f" : "#133569",
-      0.74,
-    );
-    for (let j = 0; j < 150; j++) {
-      let x = rand() * 1550,
-        y = 780 - x * 0.42 + (rand() + rand() - 1) * 440;
-      halo(b, x, y, rand() * 180 + 20, j % 4 ? accent : other, rand() * 0.044);
-    }
-    for (let j = 0; j < 2400; j++) {
-      let x = rand() * 1500,
-        y = rand() * 900;
-      if (gold && j % 12) continue;
-      b.globalAlpha = rand() ** 3 * 0.83;
-      disk(
+  const cross = i ? smooth(u / (p.scenes[i][3] === "俯冲" ? 0.35 : 0.78)) : 1;
+  function backdrop(index, opacity) {
+    const skySeed = (seed + index * 7919) >>> 0;
+    const space = surface("sky" + skySeed + accent, 1500, 900, (b) => {
+      b.fillStyle = gold ? "#0a0b18" : green ? "#04121b" : "#020712";
+      b.fillRect(0, 0, 1500, 900);
+      const rand = rng(skySeed);
+      halo(
         b,
-        x,
-        y,
-        gold ? rand() * 1.65 + 0.25 : rand() ** 6 * 1.55 + 0.32,
-        j % 3 ? "#eaf3ff" : other,
+        315 + rand() * 865,
+        115 + rand() * 454,
+        590 + rand() * 265,
+        gold ? "#3c384e" : green ? "#0b514f" : "#133569",
+        0.74,
       );
+      for (let j = 0; j < 150; j++) {
+        let x = rand() * 1550,
+          y = 780 - x * 0.42 + (rand() + rand() - 1) * 440;
+        halo(
+          b,
+          x,
+          y,
+          rand() * 180 + 20,
+          j % 4 ? accent : other,
+          rand() * 0.044,
+        );
+      }
+      for (let j = 0; j < 2400; j++) {
+        let x = rand() * 1500,
+          y = rand() * 900;
+        if (gold && j % 12) continue;
+        b.globalAlpha = rand() ** 3 * 0.83;
+        disk(
+          b,
+          x,
+          y,
+          gold ? rand() * 1.65 + 0.25 : rand() ** 6 * 1.55 + 0.32,
+          j % 3 ? "#eaf3ff" : other,
+        );
+      }
+    });
+    c.save();
+    c.globalAlpha = opacity;
+    c.drawImage(
+      space,
+      -100 + 25 * Math.sin(t * 0.088),
+      -90 + 22 * Math.cos(t * 0.071),
+    );
+    const rand = rng(skySeed);
+    for (let j = 0; j < 135; j++) {
+      const x = ((rand() * 1380 + t * (2 + rand() * 6)) % 1380) - 50,
+        y = ((rand() * 810 + 810 - ((t * (1 + rand() * 4)) % 810)) % 810) - 50;
+      disk(c, x, y, rand() * 2.1, j % 2 ? accent + "56" : "#ffffff42");
     }
-  });
-  c.drawImage(
-    space,
-    -100 + 25 * Math.sin(t * 0.088),
-    -90 + 22 * Math.cos(t * 0.071),
-  );
-  const rand = rng(seed);
-  for (let j = 0; j < 135; j++) {
-    const x = ((rand() * 1380 + t * (2 + rand() * 6)) % 1380) - 50,
-      y = ((rand() * 810 + 810 - ((t * (1 + rand() * 4)) % 810)) % 810) - 50;
-    disk(c, x, y, rand() * 2.1, j % 2 ? accent + "56" : "#ffffff42");
+    c.restore();
   }
+  if (cross < 1) backdrop(i - 1, 1);
+  backdrop(i, cross);
+  const rand = rng(seed + i);
   function text(
     str,
     x,
@@ -225,7 +241,7 @@ function cinema(canvas, p, t) {
   }
   function draw(index, f, alpha) {
     if (alpha < 0.001) return;
-    const [kind, title, , camera, focus] = p.scenes[index],
+    const [kind, , , camera] = p.scenes[index],
       r = rng(seed + index),
       s = t * 0.46;
     if (["拱门", "立楼", "展台"].includes(kind)) {
@@ -241,7 +257,7 @@ function cinema(canvas, p, t) {
             p.data.a.values[n] + p.data.unit,
             p.data.b.values[n] + p.data.unit,
           ]
-        : [title, focus];
+        : ["", ""];
       const spec = [
         { 拱门: "门", 立楼: "楼", 展台: "柱" }[kind],
         ...marks,
@@ -251,29 +267,24 @@ function cinema(canvas, p, t) {
       const sceneTime = p.times?.[index] || p.sec;
       studio(
         c,
-        { director: true, scenes: [[spec, title, ""]], sec: sceneTime },
+        { director: true, scenes: [[spec, "", ""]], sec: sceneTime },
         Math.min(f, 0.999) * sceneTime,
       );
       c.restore();
       return;
     }
-    const wide = [
-      "星图",
-      "光路",
-      "折线",
-      "柱形",
-      "差值",
-      "城市",
-      "星系",
-      "波动",
-      "网络",
-      "星云",
-      "光谱",
-      "人群",
-    ].includes(kind);
     const chart = ["折线", "柱形", "差值"].includes(kind);
-    const center = wide ? 640 : index === 0 && kind === "星球" ? 928 : 843,
-      cy = chart ? 368 : wide ? 360 : 336;
+    const offAxis = {
+      星球: 540,
+      恒星: 732,
+      引力井: 570,
+      星云: 712,
+      星系: 614,
+      日食: 695,
+      透镜: 663,
+    };
+    const center = offAxis[kind] ?? 640,
+      cy = chart ? 368 : kind === "星球" ? 295 : 328;
     const dolly = 0.22 * f + 0.78 * smooth(f);
     const zoom = chart
       ? 0.95 + 0.03 * smooth(f)
@@ -291,7 +302,20 @@ function cinema(canvas, p, t) {
       center + (!chart && camera === "侧移" ? 144 * (dolly - 0.5) : 0),
       cy + (!chart && camera === "俯冲" ? 90 * (f - 0.5) : 0),
     );
-    c.scale(zoom, zoom);
+    const crop =
+      {
+        天平: 1.24,
+        原子: 1.2,
+        时钟: 1.2,
+        沙漏: 1.18,
+        账本: 1.26,
+        传动: 1.18,
+        透镜: 1.1,
+        爆发: 1.2,
+        星图: 1.12,
+        星系: 1.14,
+      }[kind] || 1;
+    c.scale(zoom * crop, zoom * crop);
     if (
       camera === "环绕" &&
       !["折线", "柱形", "差值", "账本", "堆叠"].includes(kind)
@@ -299,6 +323,25 @@ function cinema(canvas, p, t) {
       c.rotate((dolly - 0.5) * 0.28);
     const glow = (x, y, n, color) => flare(c, x, y, n, color);
     const progress = smooth(f * 1.35);
+    if (
+      drawUnique(c, kind, {
+        seed,
+        t,
+        f,
+        s,
+        r,
+        accent,
+        other,
+        line,
+        glow,
+        data: p.data,
+        text,
+      })
+    ) {
+      c.restore();
+      c.restore();
+      return;
+    }
     if (kind === "星云") {
       const cloud = surface("cloud" + seed + "-" + index, 1460, 920, (b) => {
         const random = rng(seed + index);
@@ -390,26 +433,6 @@ function cinema(canvas, p, t) {
           1,
         );
       }
-    } else if (kind === "光路") {
-      halo(c, -445, 0, 310, other, 0.71);
-      world(c, -445, 0, 88, seed, t, true);
-      world(c, 412, 0, 100, seed, t);
-      for (let j = -3; j <= 3; j++) {
-        const y = j * 16;
-        line(-370, y, 330, y, other + "39");
-        const x = -372 + ((f * 1.52 + j * 0.064 + 2) % 1) * 700;
-        const g = c.createLinearGradient(x - 110, y, x, y);
-        g.addColorStop(0, other + "00");
-        g.addColorStop(1, other);
-        line(Math.max(-372, x - 110), y, x, y, g, 2);
-        glow(x, y, j === 0 ? 5 : 2, other);
-      }
-      line(-348, 134, 314, 134, accent + "76");
-      for (let j = 0; j <= 24; j++) {
-        let x = -348 + (j * 662) / 24;
-        line(x, 134, x, 134 - (j % 4 === 0 ? 15 : 7), accent);
-      }
-      glow(-348 + progress * 662, 134, 4, accent);
     } else if (kind === "透镜") {
       const shift = Math.sin(s) * 64;
       halo(c, 0, 0, 260, accent, 0.4);
@@ -437,9 +460,8 @@ function cinema(canvas, p, t) {
         );
       }
       glow(204 + shift, 0, 13, other);
-    } else if (["星球", "轨道", "日食"].includes(kind)) {
-      const radius =
-        kind === "轨道" ? 172 : kind === "日食" ? 209 : index === 0 ? 322 : 261;
+    } else if (["星球", "日食"].includes(kind)) {
+      const radius = kind === "日食" ? 209 : index === 0 ? 322 : 261;
       const eclipse = kind === "日食",
         dx = eclipse ? -225 + f * 190 : -radius * 0.83;
       halo(c, dx, -109, 360, other, 0.63);
@@ -447,26 +469,6 @@ function cinema(canvas, p, t) {
       halo(c, 0, 0, radius * 1.46, accent, 0.24);
       if (eclipse) disk(c, 0, 0, radius, "#050912");
       else world(c, 0, 0, radius, seed, t);
-      for (let j = 0; j < (kind === "轨道" ? 3 : 0); j++) {
-        c.save();
-        c.rotate(-0.39 + j * 0.075);
-        const a = radius + 84 + j * 34,
-          b = radius * 0.48 + j * 14,
-          phase = s * 0.72 + j * 2;
-        c.strokeStyle = accent + "49";
-        c.lineWidth = j === 0 ? 1.4 : 0.7;
-        c.beginPath();
-        c.ellipse(0, 0, a, b, 0, 0, Math.PI);
-        c.stroke();
-        if (Math.sin(phase) > 0)
-          glow(
-            a * Math.cos(phase),
-            b * Math.sin(phase),
-            j === 0 ? 7 : 3,
-            other,
-          );
-        c.restore();
-      }
       if (!eclipse)
         glow(-radius * 0.854, -radius * 0.52, 7 + Math.sin(s) * 1.4, other);
     } else if (kind === "星系") {
@@ -657,7 +659,7 @@ function cinema(canvas, p, t) {
           c.fillRect(-w / 2 + r() * 3, y, w, h);
           if (m === count - 1) {
             text(
-              stacks === 1 ? title : v ? v.name : focus,
+              stacks === 1 ? "" : v ? v.name : "",
               -w * 0.42,
               y + 33,
               22,
@@ -670,7 +672,7 @@ function cinema(canvas, p, t) {
               text(p.data.b.name, 154, y + 74, 18, "#81592b", 66);
             } else
               text(
-                v ? v.values.at(-1) + " " + p.data.unit : title,
+                v ? v.values.at(-1) + " " + p.data.unit : "",
                 -w * 0.42,
                 y + 74,
                 32,
@@ -678,8 +680,7 @@ function cinema(canvas, p, t) {
                 w * 0.85,
               );
             if (stacks === 1) {
-              const rows =
-                p.data?.labels || p.scenes.slice(0, 7).map((item) => item[1]);
+              const rows = p.data?.labels || [];
               rows.forEach((label, j) => {
                 const y1 = y + 112 + (j * 210) / rows.length;
                 if (
@@ -747,18 +748,14 @@ function cinema(canvas, p, t) {
         glow(0, 0, 10, other);
         glow(Math.sin(a) * 213, -Math.cos(a) * 213, 8, accent);
       }
-    } else if (["波动", "光谱", "信号"].includes(kind)) {
+    } else if (kind === "波动") {
       for (let j = 0; j < 64; j++) {
         c.beginPath();
         for (let x = -740; x < 741; x += 5) {
           const y =
-            kind === "光谱"
-              ? Math.cos(0.021 * x + j * 0.018 + s) *
-                Math.sin(s + x * 0.005) *
-                155
-              : Math.sin(x * 0.011 + j * 0.05 - s * 2) *
-                Math.cos(x * 0.004 + j * 0.011 + s) *
-                163;
+            Math.sin(x * 0.011 + j * 0.05 - s * 2) *
+            Math.cos(x * 0.004 + j * 0.011 + s) *
+            163;
           c.lineTo(x, y + j * 1.35 - 40);
         }
         c.strokeStyle = j % 8 ? accent + "4a" : other + "bf";
@@ -797,45 +794,8 @@ function cinema(canvas, p, t) {
       if (!net) glow(0, 0, 12, other);
     }
     c.restore();
-    const left = wide ? 105 : 94,
-      y = wide ? 94 : 292;
-    if (!wide) {
-      const g = c.createLinearGradient(0, 0, 660, 0);
-      g.addColorStop(0, "#030818df");
-      g.addColorStop(0.54, "#0409189c");
-      g.addColorStop(1, "#03081800");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 660, 720);
-    }
-    c.globalAlpha *= smooth((f - 0.035) * 5.8) * (1 - smooth((f - 0.68) * 4));
-    c.translate(0, 18 * (1 - smooth(f * 5)));
-    c.shadowColor = "#000";
-    c.shadowBlur = 9;
-    c.letterSpacing = "3px";
-    text(
-      title,
-      left,
-      y,
-      wide
-        ? 42
-        : Math.min(index === 0 ? 84 : 68, 460 / Math.max(1, title.length)),
-      "#fff9eb",
-      wide ? 650 : 465,
-    );
-    if (focus && focus !== title) {
-      c.globalAlpha *= smooth((f - 0.12) * 5);
-      c.letterSpacing = "1px";
-      if (wide) {
-        if (focus.length <= 8)
-          text(focus, 1170, 94, 25, accent, 350, "right", "sans");
-      } else {
-        line(left, y + 61, left + 96 * progress, y + 61, accent, 2);
-        text(focus, left, y + 113, 30, accent, 430, "left", "sans");
-      }
-    }
     c.restore();
   }
-  const cross = i ? smooth(u / (p.scenes[i][3] === "俯冲" ? 0.35 : 0.78)) : 1;
   if (cross < 1) draw(i - 1, 1 + u / sec, 1 - cross);
   draw(i, u / sec, cross);
   if (i && u < 0.92 && p.scenes[i][3] === "俯冲") {
@@ -1266,4 +1226,556 @@ function molecule(c, helix, s) {
     c.drawImage(sprite, xx - 2 * rad, yy - 2 * rad, rad * 4, rad * 4);
   }
   c.restore();
+}
+
+function drawUnique(
+  c,
+  kind,
+  { seed, t, f, s, r, accent, other, line, glow, data, text },
+) {
+  const ellipse = (x, y, a, b, rot, ink, w = 1) => {
+    c.strokeStyle = ink;
+    c.lineWidth = w;
+    c.beginPath();
+    c.ellipse(x, y, a, b, rot, 0, tau);
+    c.stroke();
+  };
+  const path = (points, fill) => {
+    c.fillStyle = fill;
+    c.beginPath();
+    points.forEach(([x, y]) => c.lineTo(x, y));
+    c.closePath();
+    c.fill();
+  };
+  switch (kind) {
+    case "汇光": {
+      const end = 335 - 90 * f;
+      for (let k = 0; k < 5; k++) {
+        const x = -535 + Math.abs(2 - k) * 105,
+          y = (k - 2) * 119,
+          col = k % 2 ? other : accent;
+        glow(x, y, k === 2 ? 9 : 5, col);
+        const pos = smooth((f - 0.055 * k) * 1.5);
+        const g = c.createLinearGradient(x, y, end, 0);
+        g.addColorStop(0, col + "05");
+        g.addColorStop(0.78, col + "80");
+        g.addColorStop(1, "#fffce5");
+        line(x, y, end, 0, g, 1.6);
+        glow(x + (end - x) * pos, y * (1 - pos), 5, col);
+      }
+      halo(c, end, 0, 195, other, 0.35);
+      glow(end, 0, 5 + smooth(f) * 19, other);
+      for (let i = 0; i < 18; i++)
+        line(
+          end + 38 + i * 9,
+          -75 + i * 2,
+          end + 38 + i * 9,
+          75 - i * 2,
+          accent + "8c",
+          1.8,
+        );
+      break;
+    }
+    case "光尺": {
+      const from = -474,
+        to = 474,
+        beam = from + (to - from) * smooth(f * 1.15);
+      for (let j = 0; j <= 120; j++) {
+        const x = from + j * 7.9,
+          h = j % 10 ? 12 : 44;
+        line(x, -h, x, h, x <= beam ? accent : accent + "44", j % 10 ? 1 : 2);
+      }
+      c.save();
+      c.translate(0, -90);
+      line(from, 0, to, 0, "#ffffff30");
+      line(from, 0, beam, 0, other, 2);
+      glow(beam, 0, 9, other);
+      for (let j = 0; j < 14; j++)
+        ellipse(beam - j * 9, 0, 3 + j * 0.8, 45 + j * 2, 0, other + "4d");
+      c.restore();
+      line(from, 103, beam, 103, accent, 1.5);
+      for (const x of [from, beam]) line(x, 86, x, 120, accent, 2);
+      break;
+    }
+    case "轨道": {
+      c.rotate(-0.26);
+      halo(c, -82, 0, 186, other, 0.31);
+      glow(-82, 0, 13, other);
+      for (let j = 0; j < 7; j++) {
+        const d = 125 + j * 59,
+          ang = j * 2.64 + (s * 1.9) / Math.pow(1 + j * 0.43, 1.5);
+        ellipse(0, 0, d, d * 0.57, 0, accent + "59");
+        const x = d * Math.cos(ang),
+          y = d * 0.57 * Math.sin(ang);
+        c.beginPath();
+        c.ellipse(0, 0, d, d * 0.57, 0, ang - 0.65, ang);
+        c.strokeStyle = accent;
+        c.lineWidth = 1.9;
+        c.stroke();
+        disk(c, x, y, 5 + j * 0.89, j % 3 ? accent : other);
+        glow(x, y, 3, accent);
+      }
+      break;
+    }
+    case "穿梭": {
+      c.rotate(0.1 * f);
+      const x0 = -94 + f * 152;
+      for (let j = 0; j < 1400; j++) {
+        const a = r() * tau,
+          z = (r() + t * 0.15) % 1,
+          k = 14 / (1.02 - z),
+          x = Math.cos(a) * k * 1.6,
+          y = Math.sin(a) * k;
+        if (k < 23) continue;
+        const trail = 1 + Math.min(0.5, k * 0.0009);
+        line(
+          x0 + x,
+          y,
+          x0 + x * trail,
+          y * trail,
+          j % 6 ? accent + "a8" : other,
+          Math.min(2, k / 150),
+        );
+      }
+      halo(c, x0, 0, 174, accent, 0.26);
+      glow(x0, 0, 6, accent);
+      break;
+    }
+    case "爆发": {
+      const q = 1 - Math.exp(-3 * Math.max(0, f - 0.2)),
+        burst = Math.exp(-((f - 0.25) ** 2) / 0.004);
+      halo(c, 0, 0, 142 + 330 * burst, other, 0.42 + burst * 0.44);
+      for (let j = 0; j < 1700; j++) {
+        const a = r() * tau,
+          d = (r() ** 0.23 * 306 + Math.sin(8 * a + s) * 17) * q;
+        const x = Math.cos(a) * d * 1.36,
+          y = Math.sin(a) * d;
+        line(
+          x * 0.76,
+          y * 0.76,
+          x,
+          y,
+          j % 2 ? "#f4976c58" : "#83dfff60",
+          r() * 1.8,
+        );
+        disk(c, x, y, r() * 1.5, j % 3 ? other : accent);
+      }
+      ellipse(0, 0, 15 + q * 462, 9 + q * 189, -0.19, "#ffddab88", 1.4);
+      glow(0, 0, 9 + 40 * burst, other);
+      break;
+    }
+    case "望远镜": {
+      telescope(c, s, f);
+      break;
+    }
+    case "深场": {
+      const deep = surface("deep" + seed, 1600, 980, (b) => {
+        const rnd = rng(seed + 412);
+        for (let i = 0; i < 1250; i++) {
+          const x = rnd() * 1600,
+            y = rnd() * 980,
+            rad = 1.2 + rnd() ** 7 * 29,
+            col = i % 4 === 0 ? "#73bcff" : i % 3 ? "#ffb76d" : "#e4d0ff";
+          b.save();
+          b.translate(x, y);
+          b.rotate(rnd() * tau);
+          b.scale(1, 0.15 + rnd() * 0.74);
+          halo(b, 0, 0, rad, col, 0.45);
+          if (rad > 14)
+            for (let j = 0; j < 130; j++) {
+              let d = rnd() * rad,
+                a = (d / rad) * 4 + (j % 2) * Math.PI + rnd() * 0.9;
+              disk(
+                b,
+                d * Math.cos(a),
+                d * Math.sin(a),
+                rnd() * 0.85,
+                col + "99",
+              );
+            }
+          halo(b, 0, 0, rad * 0.39, "#fff3da", 0.96);
+          b.restore();
+        }
+      });
+      c.drawImage(deep, -800, -490);
+      for (let j = 0; j < 21; j++)
+        glow(r() * 1350 - 675, r() * 600 - 300, 2 + r() * 2, other);
+      break;
+    }
+    case "山脊": {
+      c.save();
+      c.translate(0, 32);
+      c.rotate(-0.55);
+      const band = surface("dust" + seed, 1700, 960, (b) => {
+        const rand = rng(seed + 28);
+        for (let i = 0; i < 19000; i++) {
+          const x = rand() * 1700,
+            y =
+              480 +
+              (rand() + rand() + rand() - 1.5) * 174 +
+              52 * Math.sin(x * 0.004);
+          if (i % 11 === 0)
+            halo(
+              b,
+              x,
+              y,
+              rand() * 47 + 17,
+              x > 740 ? "#7fa2d1" : "#ffd6ad",
+              0.026,
+            );
+          disk(b, x, y, rand() ** 6 * 1.75 + 0.25, "#fff1da8c");
+        }
+      });
+      c.drawImage(band, -840 + f * 42, -535);
+      c.restore();
+      halo(c, -205, 166, 312, "#ffa565", 0.36);
+      for (let k = 0; k < 4; k++) {
+        const pts = [[-1000, 730]];
+        let noise = 0;
+        for (let i = -1000; i <= 1010; i += 5) {
+          noise = noise * 0.88 + (r() - 0.5) * 13;
+          pts.push([
+            i + k * 25 * f,
+            113 +
+              39 * k +
+              Math.cos(i * 0.008 + k * 3) * 51 +
+              Math.sin(i * 0.024 + k) * 14 +
+              noise,
+          ]);
+        }
+        pts.push([1100, 730]);
+        path(pts, ["#273749", "#19283b", "#101a2b", "#060d19"][k]);
+      }
+      break;
+    }
+    case "信号": {
+      for (let j = 0; j < 9; j++) {
+        const radius = 80 + ((j / 9 + t * 0.105) % 1) * 856;
+        c.strokeStyle = accent + "88";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(-387, 0, radius, -0.48, 0.48);
+        c.stroke();
+      }
+      for (const side of [-1, 1]) {
+        const x = side * 390;
+        line(x, 0, x, 175, other, 4);
+        line(x, 65, x - 55, 175, other, 2);
+        line(x, 65, x + 55, 175, other, 2);
+        glow(x, 0, 8, other);
+      }
+      break;
+    }
+    case "光谱": {
+      const a = 36 * Math.sin(s);
+      path(
+        [
+          [-150, 163],
+          [0, -167],
+          [155, 163],
+        ],
+        "#b1f1ff2c",
+      );
+      line(-590, -92, -74, a, "#fff", 4);
+      line(-74, a, 82, 24, accent, 3);
+      for (let j = 0; j < 104; j++)
+        line(
+          82,
+          24,
+          570,
+          (j - 52) * 4,
+          "hsla(" + j * 2.8 + ",96%,62%,.72)",
+          3.8,
+        );
+      glow(-74, a, 6, accent);
+      glow(82, 24, 7, other);
+      break;
+    }
+    case "进度": {
+      for (let j = 0; j < 42; j++) {
+        const x = (j - 20.5) * 22,
+          y = Math.sin(j * 0.24 + s) * 22;
+        const h = 45 + 169 * smooth(f * 2 - j / 40);
+        c.fillStyle = j / 42 < f ? other : accent + "46";
+        c.fillRect(x - 6, y - h / 2, 12, h);
+      }
+      glow(-462 + 924 * f, -132, 5, other);
+      break;
+    }
+    case "年轮": {
+      for (let j = 0; j < 54; j++) {
+        const d = 8 + j * 5.4;
+        c.beginPath();
+        for (let a = 0; a <= tau + 0.02; a += 0.02) {
+          const k =
+            d *
+            (1 +
+              0.08 * Math.sin(a * 4 + d * 0.01) +
+              0.022 * Math.cos(11 * a) +
+              0.01 * Math.sin(24 * a));
+          c.lineTo(Math.cos(a) * k * 1.32, Math.sin(a) * k);
+        }
+        c.strokeStyle = j / 54 < f ? other : accent + "5c";
+        c.lineWidth = j % 6 ? 1.2 : 3;
+        c.stroke();
+      }
+      break;
+    }
+    case "沙漏": {
+      for (const h of [-1, 1]) {
+        for (const side of [-1, 1]) {
+          c.beginPath();
+          c.moveTo(side * 4, 0);
+          c.bezierCurveTo(
+            side * 41,
+            h * 64,
+            side * 155,
+            h * 67,
+            side * 154,
+            h * 217,
+          );
+          c.strokeStyle = accent;
+          c.lineWidth = 3;
+          c.stroke();
+        }
+        line(-183, h * 223, 183, h * 223, other, 13);
+      }
+      for (let i = 0; i < 5200; i++) {
+        const phase = r(),
+          x = r() - 0.5;
+        if (phase > f)
+          disk(
+            c,
+            x * 260,
+            -208 + 125 * (phase - f) * (1 - Math.abs(x)),
+            1.55,
+            other,
+          );
+        else
+          disk(
+            c,
+            x * 255,
+            211 - 150 * (f - phase) * (1 - 1.8 * Math.abs(x)),
+            1.55,
+            other,
+          );
+      }
+      line(0, -179, 0, 190, other, 2);
+      break;
+    }
+    case "传动": {
+      for (const side of [-1, 1]) {
+        c.save();
+        c.translate(side * 179, 0);
+        c.rotate(side * s * 0.4 + (side > 0 ? Math.PI / 24 : 0));
+        for (let j = 0; j < 24; j++) {
+          c.rotate(tau / 24);
+          c.fillStyle = side < 0 ? other : accent;
+          c.fillRect(-11, 156, 22, 34);
+          if (j % 4 === 0) c.fillRect(-9, 26, 18, 125);
+        }
+        for (const d of [40, 151])
+          ellipse(0, 0, d, d, 0, side < 0 ? other : accent, 19);
+        c.restore();
+      }
+      break;
+    }
+    case "桥梁": {
+      for (let k = 0; k < 2; k++) {
+        const y = 94 + k * 42;
+        line(-670, y, 670, y, k ? other : accent, 9);
+        for (const x of [-283, 283]) {
+          line(x, y + 125, x, y - 274, accent, 12);
+          for (let j = -12; j <= 12; j++)
+            line(x, y - 270, x + j * 22, y, accent + "91", 1.3);
+        }
+        for (let j = 0; j < 24; j++)
+          glow(
+            (((j * 73 + s * 130) % 1280) - 640) * (k ? -1 : 1),
+            y - 9,
+            2,
+            other,
+          );
+      }
+      break;
+    }
+    case "路口": {
+      for (let k = -1; k <= 1; k++) {
+        c.beginPath();
+        c.moveTo(0, 420);
+        c.bezierCurveTo(0, 0, k * 40, -30, k * 570, -273);
+        c.lineWidth = 28;
+        c.strokeStyle = accent + "31";
+        c.stroke();
+        c.setLineDash([15, 14]);
+        c.lineDashOffset = t * 40;
+        c.lineWidth = 2;
+        c.strokeStyle = k === 1 ? other : accent;
+        c.stroke();
+        c.setLineDash([]);
+      }
+      break;
+    }
+    case "台阶":
+    case "棋盘": {
+      const grid = kind === "棋盘";
+      for (let j = 0; j < (grid ? 8 : 1); j++)
+        for (let i = 0; i < (grid ? 8 : 10); i++) {
+          const x = grid ? (i - j) * 61 : (i - 4.5) * 91,
+            y = grid ? (i + j - 7) * 31 : 170 - 40 * i * smooth(f * 1.5);
+          const h = grid ? 15 : 236 - y,
+            w = grid ? 61 : 44;
+          path(
+            [
+              [x - w, y],
+              [x, y + 30],
+              [x + w, y],
+              [x + w, y + h],
+              [x, y + h + 30],
+              [x - w, y + h],
+            ],
+            "#1d3b52",
+          );
+          path(
+            [
+              [x - w, y],
+              [x, y - 30],
+              [x + w, y],
+              [x, y + 30],
+            ],
+            (i + j) % 2 ? accent + "ad" : other + "b0",
+          );
+        }
+      if (grid) glow(61 * 2, -31, 13, other);
+      break;
+    }
+    case "差值": {
+      if (!data) return false;
+      const gaps = data.a.values.map(
+        (v, i) => +(v - data.b.values[i]).toFixed(5),
+      );
+      const max = Math.max(1, ...gaps.map(Math.abs));
+      line(0, -209, 0, 210, "#ffffff80");
+      text(data.b.name + " 较高", -265, -232, 24, other, 310, "center", "sans");
+      text(data.a.name + " 较高", 265, -232, 24, accent, 310, "center", "sans");
+      gaps.forEach((v, i) => {
+        const y = (i - (gaps.length - 1) / 2) * Math.min(76, 360 / gaps.length);
+        const x = ((335 * v) / max) * smooth(1.65 * f - i * 0.024);
+        const color = v < 0 ? other : accent;
+        line(0, y, x, y, color, 13);
+        glow(x, y, 4, color);
+        text(data.labels[i], -487, y, 19, "#eee", 110, "center", "sans");
+        if (f > 0.7)
+          text(
+            Math.abs(v) + data.unit,
+            x + (v < 0 ? -16 : 16),
+            y,
+            20,
+            color,
+            92,
+            v < 0 ? "right" : "left",
+            "sans",
+          );
+      });
+      break;
+    }
+    default:
+      return false;
+  }
+  return true;
+}
+
+let observatory;
+function telescope(c, s, f) {
+  if (!observatory) {
+    const T = THREE;
+    const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
+    renderer.setSize(1500, 900, false);
+    const scene = new T.Scene(),
+      body = new T.Group(),
+      eye = new T.PerspectiveCamera(32, 5 / 3, 0.1, 100);
+    scene.add(body);
+    const mat = (color, metalness = 0.3, roughness = 0.35) =>
+      new T.MeshStandardMaterial({ color, metalness, roughness });
+    const silver = mat(0xd4deec, 0.62),
+      gold = mat(0xc79c56, 0.58),
+      night = mat(0x0c192f),
+      cell = mat(0x193990, 0.35, 0.18);
+    function mesh(geom, material, x, y, z) {
+      const obj = new T.Mesh(geom, material);
+      obj.position.set(x, y, z);
+      body.add(obj);
+      return obj;
+    }
+    const box = (x, y, z, w, h, d, m) =>
+      mesh(new T.BoxGeometry(w, h, d), m, x, y, z);
+    function tube(r, h, y, m) {
+      const o = mesh(new T.CylinderGeometry(r, r, h, 64), m, 0, y, 0);
+      return o;
+    }
+    tube(1.05, 4.7, 0, silver);
+    tube(1.21, 1.62, -1.8, gold);
+    tube(0.915, 0.05, 2.36, night);
+    tube(0.51, 0.07, 2.38, mat(0x0c426d, 0.65));
+    for (let j = 0; j < 14; j++)
+      tube(j < 4 ? 1.24 : 1.08, 0.052, j * 0.36 - 2.52, j % 3 ? silver : gold);
+    for (let j = 0; j < 12; j++) {
+      const a = (j * tau) / 12;
+      box(
+        Math.cos(a) * 1.05,
+        0.7,
+        Math.sin(a) * 1.05,
+        0.045,
+        3.1,
+        0.05,
+        silver,
+      );
+    }
+    for (const side of [-1, 1]) {
+      box(side * 1.67, -1.3, 0, 2, 0.145, 0.14, silver);
+      box(side * 3.58, -1.3, 0, 3.64, 1.81, 0.08, gold);
+      for (let j = 0; j < 12; j++)
+        for (let k = 0; k < 6; k++)
+          box(
+            side * (1.93 + j * 0.3),
+            -2.05 + k * 0.3,
+            0,
+            0.28,
+            0.275,
+            0.11,
+            cell,
+          );
+      box(side * 1.24, 0.38, 0, 0.5, 0.19, 0.15, gold);
+      const dish = mesh(
+        new T.SphereGeometry(0.47, 32, 14, 0, tau, 0, 1.15),
+        silver,
+        side * 1.59,
+        0.35,
+        0,
+      );
+      dish.rotation.z = -side * 1.4;
+    }
+    scene.add(new T.HemisphereLight(0xbddeff, 0x283856, 1.36));
+    for (const [x, y, z, power, color] of [
+      [-4, 4, 3, 3.6, 0xffefdb],
+      [3, -2, -3, 5, 0x619eff],
+    ]) {
+      const light = new T.DirectionalLight(color, power);
+      light.position.set(x, y, z);
+      scene.add(light);
+    }
+    observatory = (angle, q) => {
+      eye.position.set(5 * Math.sin(angle * 0.33), 5.2, 14.6 - q * 1.2);
+      eye.lookAt(0, -0.4, 0);
+      body.rotation.set(
+        0.4 + 0.06 * Math.sin(angle),
+        -0.46 + q * 0.9,
+        0.34 + 0.12 * q,
+      );
+      renderer.render(scene, eye);
+      return renderer.domElement;
+    };
+  }
+  halo(c, 94, -100, 460, "#416994", 0.45);
+  c.drawImage(observatory(s, f), -594, -365, 1188, 713);
 }

@@ -9,6 +9,7 @@ function citations(p) {
   ];
 }
 function scheduleCredits(p) {
+  Visuals.arrange(p);
   if (!p?.director || !p.times || p.endSeconds !== undefined) return p;
   return adjustCredits(p, p.source || "");
 }
@@ -101,47 +102,17 @@ function filmControls(p, redraw) {
   select.disabled = true;
   $("#add").hidden = true;
   $("#less").hidden = true;
-  const visuals = [
-    "拱门",
-    "立楼",
-    "展台",
-    "星球",
-    "恒星",
-    "光路",
-    "星图",
-    "轨道",
-    "日食",
-    "星云",
-    "引力井",
-    "星系",
-    "原子",
-    "光谱",
-    "透镜",
-    "信号",
-    "波动",
-    "双螺旋",
-    "网络",
-    "粒子",
-    "细胞",
-    "城市",
-    "人群",
-    "账本",
-    "天平",
-    "时钟",
-    "堆叠",
-    "进度",
-    ...(p.data ? ["折线", "柱形", "差值"] : []),
-  ];
+  const visuals = Visuals.choices(p.theme, p.data, true);
   const picker = document.createElement("select");
   picker.id = "tag";
-  picker.innerHTML = visuals.map((x) => "<option>" + x + "</option>").join("");
+  for (const kind of visuals) picker.add(new Option(kind, kind));
   $("#tag").replaceWith(picker);
-  const focus = document.createElement("input");
-  focus.id = "focus";
-  focus.placeholder = "画面标注";
-  focus.maxLength = 14;
-  $("#title").after(focus);
-
+  $("#title").placeholder = "镜头名（仅剪辑可见）";
+  $("#title").parentElement.insertAdjacentHTML(
+    "beforebegin",
+    "<small>画面主体每片只用一次。镜头名称仅供编辑，解说文字通过字幕呈现。</small>",
+  );
+  $("#title").title = "仅供分镜管理，不显示在成片中";
   $("#tag").title = "AI 导演选取的画面主体";
   $("#desc").placeholder = "字幕与旁白";
   $("#scene").after(

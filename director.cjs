@@ -50,41 +50,8 @@ async function generate(prompt, schema) {
   }
 }
 const str = { type: "string" };
-const styles = {
-  6: ["拱门", "立楼", "展台", "天平", "人群", "城市", "时钟"],
-  7: [
-    "星球",
-    "星图",
-    "恒星",
-    "光路",
-    "轨道",
-    "日食",
-    "星云",
-    "引力井",
-    "光谱",
-    "波动",
-    "透镜",
-    "信号",
-    "星系",
-    "原子",
-    "双螺旋",
-    "网络",
-    "粒子",
-  ],
-  8: [
-    "账本",
-    "堆叠",
-    "城市",
-    "时钟",
-    "进度",
-    "对照",
-    "天平",
-    "人群",
-    "网络",
-    "粒子",
-  ],
-  9: ["双螺旋", "原子", "波动", "光谱", "粒子", "网络", "信号", "透镜", "细胞"],
-};
+const Visuals = require("./public/visuals.js");
+const styles = Visuals.collections;
 const cameras = ["推近", "拉远", "环绕", "侧移", "俯冲"];
 function checkData(data) {
   if (!data) return null;
@@ -230,7 +197,7 @@ async function direct(d) {
     d.script.some((l) => typeof l !== "string" || l.length > 38)
   )
     throw Error("解说轨道不完整");
-  const choices = styles[theme].concat(data ? ["折线", "柱形", "差值"] : []);
+  const choices = Visuals.choices(theme, data);
   const phrase = { type: "string", minLength: 1, maxLength: 10 };
   const spec = {
     type: "object",
@@ -238,7 +205,6 @@ async function direct(d) {
       visual: { enum: choices },
       camera: { enum: cameras },
       title: phrase,
-      focus: phrase,
     },
   };
   const schema = {
@@ -250,7 +216,7 @@ async function direct(d) {
   const prompt =
     "为如下" +
     count +
-    "句解说分别安排对应的画面，必须逐句一一对应，严格遵循句子顺序，不要改写。title 是2至7字中文短标题，focus 是这一句的具体关键词，优先用原句中的时间、数字或物体，不要添加新事实。visual 是画面主体，camera 是镜头运动。光路表现光线从恒星到地球，透镜表现光线聚焦。至少使用四种画面内容和三种运镜，避免机械重复。" +
+    "句解说分别安排对应的画面，必须逐句一一对应，严格遵循句子顺序，不要改写。title 是供剪辑使用的镜头名称，不显示在正片中。visual 是画面主体，camera 是镜头运动。每种画面在整条片中只能用一次，按解说选择贴切的不同主体和不同景别。至少采用三种运镜。" +
     (data ? "中间使用柱形、折线和差值解释数据。" : "") +
     "解说：" +
     JSON.stringify(d.script) +
@@ -259,37 +225,26 @@ async function direct(d) {
   let reason = "";
   for (let n = 0; n < 2; n++) {
     const { shots } = await generate(prompt + reason, schema);
-    const scenes = shots.map(({ visual, camera, title, focus }, i) => [
+    const scenes = shots.map(({ visual, camera, title }, i) => [
       visual,
       title.trim() || visual,
       d.script[i].trim(),
       camera,
-      focus.trim(),
     ]);
-    for (let i = 1; i < scenes.length; i++) {
-      const scene = scenes[i];
-      if (scene[0] === "日食" && !/遮|食|月球/.test(scene[2]))
-        scene[0] = /太阳|恒星/.test(scene[2]) ? "恒星" : "星球";
-      if (scene[0] === scenes[i - 1][0] && theme === 7) {
-        if (/照片|星空/.test(scene[2])) scene[0] = "星图";
-        else if (/光年|传|距离|抵达/.test(scene[2])) scene[0] = "光路";
-        else if (/恒星|太阳/.test(scene[2])) scene[0] = "恒星";
-      }
-    }
+    Visuals.arrange({ theme, data, scenes, director: true });
     const invalid = scenes.findIndex(
       (s) =>
         !s[1] ||
         s[1].length > 14 ||
         s[2].length < 4 ||
-        s[2].length > (d.voice ? 26 : 38) ||
-        s[4].length > 14,
+        s[2].length > (d.voice ? 26 : 38),
     );
     if (invalid >= 0)
       reason = "上次第" + (invalid + 1) + "镜标题长度不合格，请用简短名词。";
     else if (
       scenes.length !== count ||
       new Set(scenes.map((s) => s[2])).size !== count ||
-      new Set(scenes.map((s) => s[0])).size < 3 ||
+      !Visuals.valid(scenes) ||
       new Set(scenes.map((s) => s[3])).size < 2
     )
       reason = "上版镜头重复，请丰富镜头语言。";

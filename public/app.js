@@ -333,11 +333,13 @@ function edit(source) {
   function show(i) {
     index = i;
     if (p.director) {
-      $("#focus").value = p.scenes[index][4];
-      $("#focus").oninput = (e) => {
-        p.scenes[index][4] = e.target.value;
-        draw();
-      };
+      const used = new Set(
+        p.scenes.filter((_, j) => i !== j).map((s) => Visuals.id(s[0])),
+      );
+      for (const opt of $("#tag").options) {
+        opt.disabled = used.has(Visuals.id(opt.value));
+        opt.textContent = opt.value + (opt.disabled ? " · 已使用" : "");
+      }
     }
     if (p.times) $("#len").value = p.times[i];
     $("#scene").innerHTML = p.scenes
@@ -396,6 +398,8 @@ function edit(source) {
     saveButton.textContent = "正在保存…";
     try {
       if (p.director) {
+        if (!Visuals.valid(p.scenes))
+          throw Error("分镜素材重复，请换用未使用的画面");
         const source = readSources($("#editSources"));
         if (source !== p.source) adjustCredits(p, source);
       }
