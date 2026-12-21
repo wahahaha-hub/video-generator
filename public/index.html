@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
   <meta charset="utf-8" /><meta
     name="viewport"
@@ -9,9 +9,13 @@
     <header>
       <nav>
         <strong><em>▶</em>帧序</strong
-        ><button id="home"><i data-lucide="layout-grid"></i>我的作品</button
-        ><button id="pub"><i data-lucide="send"></i>发布管理</button
-        ><button id="settings"><i data-lucide="settings-2"></i>模型设置</button
+        ><button id="home" disabled>
+          <i data-lucide="layout-grid"></i>我的作品</button
+        ><button id="pub" disabled><i data-lucide="send"></i>发布管理</button
+        ><button id="lab" disabled>
+          <i data-lucide="aperture"></i>镜头实验室</button
+        ><button id="settings" disabled>
+          <i data-lucide="settings-2"></i>模型设置</button
         ><b class="avatar">创</b>
       </nav>
     </header>
@@ -29,6 +33,9 @@
     <script src="/workflow.js"></script>
     <script src="/mux.js"></script>
     <script src="/master.js"></script>
+    <script src="/le-scene.js"></script>
+    <script src="/engine-bundle.js"></script>
+    <script src="/lab-ui.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

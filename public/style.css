@@ -726,3 +726,58 @@ button[hidden] {
     gap: 7px;
   }
 }
+
+#lab {
+  margin-left: auto;
+}
+#settings {
+  margin-left: 0;
+}
+#compare,
+#loadScene {
+  font-size: 13px;
+  color: #345ac5;
+  background: #f1f5ff;
+  margin-top: 10px;
+}
+#tech {
+  font-size: 13px;
+  color: #5a6478;
+}
+.comparison {
+  margin-top: 12px;
+  color: #54627f;
+  font-size: 13px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr 60px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #dde2ed;
+}
+.pair img {
+  width: 100%;
+  display: block;
+  border-radius: 8px;
+  margin-bottom: 6px;
+}
+.pair > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  #lab {
+    margin-left: 0;
+  }
+  nav button,
+  #settings {
+    font-size: 11px;
+    padding: 4px;
+  }
+  nav strong {
+    font-size: 15px;
+  }
+}

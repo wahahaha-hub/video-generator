@@ -312,6 +312,9 @@ function hideMenu() {
 }
 document.addEventListener("click", hideMenu);
 async function save(p, extra = {}) {
+  if (p.models)
+    for (const name of Object.keys(p.models))
+      if (!p.scenes.some((s) => s[0] === name)) delete p.models[name];
   if (p.artwork)
     for (const name of Object.keys(p.artwork))
       if (!p.scenes.some((s) => s[0] === name)) delete p.artwork[name];
@@ -523,6 +526,7 @@ function preview(p) {
     dlg.querySelector(".controls").after(strip);
   }
   evidencePanel(p, dlg);
+  if (p.director) comparisonPanel(p);
   playback(p, dlg);
 }
 function playback(p, root) {
@@ -542,6 +546,7 @@ function playback(p, root) {
   function paint() {
     frame(canvas, p, t);
     seek.value = t;
+    p.onShot?.(atShot(p, t));
     if (p.director) {
       const buttons = root.querySelectorAll(".cutstrip button");
       buttons.forEach((b, i) =>
@@ -618,7 +623,7 @@ function playback(p, root) {
     webm,
     play,
     seek,
-    ...root.querySelectorAll("#mix,#edit,#publish,#share"),
+    ...root.querySelectorAll("#mix,#edit,#publish,#share,#compare,#tryImport"),
   ];
   function record(
     button,
@@ -772,6 +777,7 @@ async function offline(p) {
   toast("已取消发布，草稿仍保留");
 }
 async function init() {
+  await MotionLab.setup().catch((e) => console.warn("三维引擎初始化失败", e));
   if (location.pathname.startsWith("/watch/")) {
     document.body.className = "watch";
     const p = await api(location.pathname.slice(1).replace("watch/", "page/"));
@@ -799,6 +805,8 @@ async function init() {
     pub = true;
     render();
   };
+  $("#lab").onclick = previewLab;
+  document.querySelectorAll("nav button").forEach((b) => (b.disabled = false));
   $("#settings").onclick = settings;
   render();
 }

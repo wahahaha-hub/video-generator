@@ -244,6 +244,24 @@ function cinema(canvas, p, t) {
     const [kind, , , camera] = p.scenes[index],
       r = rng(seed + index),
       s = t * 0.46;
+    const imported = p.models?.[kind];
+    if (imported || MotionLab.kinds.includes(kind)) {
+      if (
+        !MotionLab.available &&
+        kind !== "集成电路" &&
+        imported?.kind !== "乐吾乐2D"
+      ) {
+        c.restore();
+        throw Error("三维引擎不可用，请启用硬件加速或切换 WebGL 2");
+      }
+      c.save();
+      c.globalAlpha *= alpha;
+      c.translate(640, 334);
+      halo(c, 0, 0, 530, accent, 0.13);
+      MotionLab.draw(c, imported?.kind || kind, clamp01(f), imported?.nodes);
+      c.restore();
+      return;
+    }
     if (["拱门", "立楼", "展台"].includes(kind)) {
       if (!studio) studio = buildStudio();
       const row =

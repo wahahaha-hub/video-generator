@@ -1,10 +1,10 @@
 // Both generation and editing identify a shot by its rendered subject, not its camera.
 const Visuals = (() => {
   const collections = {
-    6: "拱门 立楼 展台 天平 人群 城市 时钟 进度 轨道 网络 汇光 山脊 信号 年轮 路口 沙漏 传动 桥梁 台阶 棋盘",
+    6: "拱门 连锁碰撞 陀螺仪 集成电路 立楼 展台 天平 人群 城市 时钟 进度 轨道 网络 汇光 山脊 信号 年轮 路口 沙漏 传动 桥梁 台阶 棋盘",
     7: "昼月 月相 月面 月升 星球 星图 汇光 波动 恒星 轨道 星云 光尺 穿梭 爆发 望远镜 星系 深场 透镜 山脊 日食 引力井 光谱 信号 粒子",
     8: "城市 天平 人群 时钟 进度 年轮 路口 沙漏 传动 桥梁 台阶 棋盘 展台 立楼 拱门 网络 信号 汇光 山脊 穿梭",
-    9: "细胞 双螺旋 原子 网络 光谱 粒子 波动 透镜 信号 汇光 光尺 传动 年轮 棋盘 穿梭 爆发 深场 轨道 星云 进度",
+    9: "细胞 陀螺仪 集成电路 连锁碰撞 双螺旋 原子 网络 光谱 粒子 波动 透镜 信号 汇光 光尺 传动 年轮 棋盘 穿梭 爆发 深场 轨道 星云 进度",
   };
   const charts = ["账本", "堆叠", "折线", "柱形", "差值"];
   const names = [...new Set(Object.values(collections).join(" ").split(" "))];
@@ -86,7 +86,9 @@ const Visuals = (() => {
     for (const row of p.scenes) {
       const key = id(row[0]);
       if (
-        (!pool.includes(row[0]) && !Object.hasOwn(p.artwork || {}, row[0])) ||
+        (!pool.includes(row[0]) &&
+          !Object.hasOwn(p.artwork || {}, row[0]) &&
+          !Object.hasOwn(p.models || {}, row[0])) ||
         used.has(key)
       )
         missing.push(row);

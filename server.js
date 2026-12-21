@@ -50,7 +50,12 @@ function usage() {
   });
   return { visualOwners, occupiedMusic };
 }
+const visualsBundle = require("./engine/bundle.cjs")();
+const compare = require("./engine/compare.cjs");
 const assets = {
+  "/gyro.glb": "public/gyro.glb",
+  "/le-scene.js": "public/le-scene.js",
+  "/lab-ui.js": "public/lab-ui.js",
   "/visuals.js": "public/visuals.js",
   "/master.js": "public/master.js",
   "/mux.js": "node_modules/mp4-muxer/build/mp4-muxer.js",
@@ -79,6 +84,10 @@ const assets = {
 http
   .createServer(async (req, res) => {
     const path = req.url.split("?")[0];
+    if (path === "/engine-bundle.js") {
+      res.setHeader("Content-Type", "text/javascript;charset=utf-8");
+      return res.end(visualsBundle);
+    }
     const json = (data, status = 200) => {
       res.writeHead(status, {
         "Content-Type": "application/json;charset=utf-8",
@@ -101,6 +110,7 @@ http
         res.setHeader(
           "Content-Type",
           {
+            glb: "model/gltf-binary",
             html: "text/html",
             js: "text/javascript",
             mp3: "audio/mpeg",
@@ -152,9 +162,11 @@ http
       let body = "";
       for await (const part of req) {
         body += part;
-        if (body.length > 2000000) throw Error("数据过大");
+        if (body.length > (path === "/compare" ? 12500000 : 2000000))
+          throw Error("数据过大");
       }
       const d = JSON.parse(body);
+      if (path === "/compare") return json(await compare.compare(d));
       if (path === "/research") {
         if (researching) return json("已有影片正在联网生成，请稍后再试", 409);
         researching = true;

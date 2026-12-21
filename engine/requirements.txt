@@ -1,0 +1,4 @@
+# 可选本地工具，使用 Python 3.11
+numpy==1.26.4
+pillow==13.0.0
+onnxruntime==1.32.0

@@ -18,3 +18,8 @@ film-shots.jpg
 film-compact.mp4
 moon-astra.mp4
 moon-unique.mp4
+.venv/
+models/
+lab-output/
+public/engine-bundle.js
+__pycache__/

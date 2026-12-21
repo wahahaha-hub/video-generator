@@ -48,6 +48,15 @@ function drawingKey(art) {
 }
 function keys(p, row) {
   const name = row[0];
+  if (name.startsWith("乐吾乐")) {
+    const model = p.models?.[name];
+    if (!model || !["乐吾乐2D", "乐吾乐3D"].includes(model.kind))
+      throw Error("无效场景");
+    const fingerprint = digest(require("./public/le-scene.js").key(model));
+    if (model.kind + "·" + fingerprint.slice(0, 10) !== name)
+      throw Error("乐吾乐方案校验失败");
+    return ["import:" + fingerprint];
+  }
   if (name.startsWith("原创·")) {
     const art = p.artwork?.[name];
     const key = drawingKey(art);
@@ -182,6 +191,9 @@ async function allocate(db, p, signal) {
   if (missing.length) {
     const art = await draw(p, missing, signal, claimed);
     p.artwork = { ...p.artwork, ...art };
+    if (p.models)
+      for (const key of Object.keys(p.models))
+        if (!p.scenes.some((row) => row[0] === key)) delete p.models[key];
     for (const key of Object.keys(p.artwork))
       if (!p.scenes.some((s) => s[0] === key)) delete p.artwork[key];
   }

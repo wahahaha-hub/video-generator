@@ -1,4 +1,4 @@
-﻿# 帧序
+# 帧序
 
 本地 AI 短片工作台。默认生成一分半钟的 16:9 视频，可选 30、60、90、120 秒。支持中文旁白、纯音乐、静音、发布快照与浏览器导出。
 
@@ -43,3 +43,32 @@
 - `npm test` 使用临时数据库和 Edge 测试渲染、时间轴、编辑、发布和下线。
 - 启动服务后执行 `node sound-test.cjs`，验证音乐和旁白混音的 MP4 导出。需要 Kokoro、FFmpeg 和 FFprobe。
 - `node check.cjs science` 和 `node check.cjs data` 会调用真实模型并在当前工作台创建样片。前者还会导出 film-master.mp4。
+
+## 镜头实验室
+
+首页选择「镜头实验室」可直接试播及导出独立技术测试片。默认包含 3 个 6 秒无声镜头。选择「试载乐吾乐方案」可以在测试片中追加一份 3D 和一份 2D 文件，同类型再次导入会替换试载内容。要在自己的作品里使用，请在「编辑分镜」选择画面或导入文件后保存。正常作品仍经过素材去重检查。
+
+- 陀螺仪使用 Blender Python 制作的 GLB、Three.js 物理材质与环境光照。GSAP 时间轴按影片时间取样。优先使用 WebGPU，无法初始化时尝试 WebGL 2。用 `?renderer=webgl` 可手动测试后者。
+- 连锁碰撞使用 Rapier 预计算刚体位置和四元数，每秒模拟 120 步，每 4 步保存一次。浏览器播放时插值，支持倒拖。模型和轨迹已包含在仓库，无需安装 Blender 即可播放。
+- 集成电路使用 [乐吾乐 Meta2D](https://github.com/le5le-com/meta2d.js) 核心包的圆形、六边形和矩形图元，在 Canvas 中按时间绘制。支持导入含 pens 数组的 JSON，识别 rectangle、square、circle、diamond、hexagon。连线、文字、交互、图片和数据绑定不参与还原。
+- [乐吾乐 3D](https://3d.le5le.com/) 的「文件 → 下载方案文件」可导出 .l3d。当前为兼容性导入，只读取首场景中的 box、sphere、plane，以及基本位置、缩放、旋转、颜色、金属度和粗糙度。用平台自身的相机和 Three.js 重新渲染。不会运行第三方脚本或联网加载外部模型，不支持私有部署包、地理坐标、层级、贴图及原生动画。请使用有权使用的方案。单文件最多 8 MB，最多 160 个可见基础图元。engine/examples 为本项目编写的最小导入示例，非完整编辑器工程。
+- 在预览中点「检查相似画面」，会将当前影片和本地其他 AI 作品的最多 100 个无字幕关键帧提交到本机 CLIP 服务，展示与当前影片最相近的五对。余弦相似度不能证明重复、权属或授权，不替代库内的精确去重。每镜只抽取一帧，不能识别全部片段。
+
+### 可选工具与复现
+
+```powershell
+uv venv --python 3.11 .venv
+uv pip install --python .venv/Scripts/python.exe -r engine/requirements.txt
+npm run setup:clip
+# 只在需要重新建模时安装 bpy
+uv pip install --python .venv/Scripts/python.exe bpy==4.3.0
+.venv/Scripts/python.exe engine/gyro.py
+npm run bake:physics
+npm run test:motion
+# 以下脚本需先启动工作台
+node engine/demo.cjs
+```
+
+CLIP 下载脚本从 [Xenova CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) 获取量化图像编码器并校验 SHA-256。可通过 CLIP_PYTHON 指定解释器。视频测试输出在 lab-output/five-scenes.mp4。
+
+Remotion Player 仅做独立跳帧试验，未引入产品依赖。确认满足 [Remotion 授权条件](https://www.remotion.dev/docs/license/pricing) 后可在 lab-output/remotion 下安装 remotion@4.0.550、@remotion/player@4.0.550、react@19 和 react-dom@19，然后执行 node engine/remotion-probe.cjs。后台导出仍用 WebCodecs。GSAP 使用条件见 [标准许可](https://gsap.com/community/standard-license/)。

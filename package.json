@@ -5,21 +5,30 @@
   "main": "server.js",
   "scripts": {
     "test": "node library-test.cjs && node smoke.cjs",
-    "start": "node server.js"
+    "start": "node server.js",
+    "test:motion": "node engine/test.cjs",
+    "bake:physics": "node engine/physics.cjs",
+    "setup:clip": "node setup-clip.cjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@esbuild/win32-x64": "^0.28.2",
+    "@meta2d/core": "^2.0.1",
     "@node-llama-cpp/win-x64": "^3.22.4",
     "@node-llama-cpp/win-x64-vulkan": "^3.22.4",
+    "esbuild": "^0.28.2",
+    "gsap": "^3.15.1",
     "lucide": "^1.93.0",
     "mp4-muxer": "^5.2.2",
     "node-llama-cpp": "^3.22.4",
     "playwright": "^1.66.0",
     "sherpa-onnx-node": "^2.0.4",
     "sherpa-onnx-win-x64": "^2.0.4",
-    "three": "^0.160.1"
+    "three": "^0.160.1",
+    "three-next": "npm:three@^0.180.0"
   }
 }

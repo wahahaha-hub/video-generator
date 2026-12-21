@@ -170,6 +170,7 @@ function filmControls(p, redraw) {
   $("#add").hidden = true;
   $("#less").hidden = true;
   const visuals = [
+    ...Object.keys(p.models || {}),
     ...Object.keys(p.artwork || {}),
     ...Visuals.choices(p.theme, p.data, true),
   ];
@@ -177,6 +178,7 @@ function filmControls(p, redraw) {
   picker.id = "tag";
   for (const kind of visuals) picker.add(new Option(kind, kind));
   $("#tag").replaceWith(picker);
+  importIntoShot(p);
   $("#title").placeholder = "镜头名（仅剪辑可见）";
   $("#title").parentElement.insertAdjacentHTML(
     "beforebegin",
