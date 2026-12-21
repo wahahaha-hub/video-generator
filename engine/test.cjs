@@ -85,7 +85,13 @@ assert.equal(
             const diff = (x, y) =>
               x.reduce((acc, v, i) => acc + Math.abs(v - y[i]), 0) / x.length;
             return [
-              a.filter((v, i) => i % 4 === 3 && v > 10).length,
+              // A matrix and similar reveal animations are intentionally sparse at the start.
+              Math.max(
+                ...[a, b].map(
+                  (frame) =>
+                    frame.filter((v, i) => i % 4 === 3 && v > 10).length,
+                ),
+              ),
               diff(a, b),
               diff(a, d),
             ];

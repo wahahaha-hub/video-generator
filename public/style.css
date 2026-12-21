@@ -781,3 +781,12 @@ button[hidden] {
     font-size: 15px;
   }
 }
+#toolNote {
+  margin: 8px 0 12px;
+  padding: 9px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  background: #edf4ff;
+  color: #31537c;
+  border-radius: 9px;
+}

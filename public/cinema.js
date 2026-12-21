@@ -258,7 +258,13 @@ function cinema(canvas, p, t) {
       c.globalAlpha *= alpha;
       c.translate(640, 334);
       halo(c, 0, 0, 530, accent, 0.13);
-      MotionLab.draw(c, imported?.kind || kind, clamp01(f), imported?.nodes);
+      MotionLab.draw(
+        c,
+        imported?.kind || kind,
+        clamp01(f),
+        imported?.nodes,
+        p.director.relay,
+      );
       c.restore();
       return;
     }

@@ -66,6 +66,8 @@ function keys(p, row) {
       "subject:" + art.subject.trim().normalize("NFKC").toLowerCase(),
     ];
   }
+  if (p.director.relay && ["帧间比对", "定位刻度"].includes(name))
+    return ["visual:" + name];
   if (!Visuals.choices(p.theme, p.data, true).includes(name))
     throw Error("未知画面主体 " + name);
   return ["visual:" + Visuals.id(name)];

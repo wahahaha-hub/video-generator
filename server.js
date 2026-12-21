@@ -53,6 +53,7 @@ function usage() {
 const visualsBundle = require("./engine/bundle.cjs")();
 const compare = require("./engine/compare.cjs");
 const assets = {
+  "/impeller.glb": "public/impeller.glb",
   "/gyro.glb": "public/gyro.glb",
   "/le-scene.js": "public/le-scene.js",
   "/lab-ui.js": "public/lab-ui.js",

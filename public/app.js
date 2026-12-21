@@ -503,7 +503,8 @@ function preview(p) {
     p.scenes.forEach(([kind, title], i) => {
       const btn = document.createElement("button");
       btn.title = time(shotStart(p, i)) + " · " + title;
-      btn.textContent = String(i + 1).padStart(2, "0") + " " + kind;
+      btn.textContent =
+        String(i + 1).padStart(2, "0") + " " + (p.models?.[kind]?.kind || kind);
       btn.onclick = () => {
         if (!seek.disabled) {
           seek.value = shotStart(p, i) + 0.96;
@@ -524,6 +525,11 @@ function preview(p) {
       strip.append(end);
     }
     dlg.querySelector(".controls").after(strip);
+    if (p.director.relay) {
+      const details = document.createElement("div");
+      details.id = "toolNote";
+      strip.after(details);
+    }
   }
   evidencePanel(p, dlg);
   if (p.director) comparisonPanel(p);
@@ -547,6 +553,35 @@ function playback(p, root) {
     frame(canvas, p, t);
     seek.value = t;
     p.onShot?.(atShot(p, t));
+    const tool = root.querySelector("#toolNote");
+    if (tool) {
+      const i = atShot(p, t);
+      if (tool.dataset.index !== String(i)) {
+        tool.dataset.index = i;
+        const strip = root.querySelector(".cutstrip");
+        const item = strip.children[i];
+        if (item)
+          strip.scrollLeft = Math.max(
+            0,
+            item.offsetLeft -
+              strip.offsetLeft -
+              strip.clientWidth / 2 +
+              item.clientWidth / 2,
+          );
+        const shot = p.scenes[i],
+          note = p.director.relay.notes[i];
+        const label =
+          shot && note?.kind === shot[0]
+            ? note.label
+            : shot
+              ? shot[1]
+              : "片尾 · 资料与信息来源";
+        tool.textContent =
+          time(shotStart(p, i)) +
+          "　" +
+          label.replace("{GPU}", MotionLab.backend);
+      }
+    }
     if (p.director) {
       const buttons = root.querySelectorAll(".cutstrip button");
       buttons.forEach((b, i) =>
@@ -809,6 +844,12 @@ async function init() {
   document.querySelectorAll("nav button").forEach((b) => (b.disabled = false));
   $("#settings").onclick = settings;
   render();
+  const id = new URLSearchParams(location.search).get("draft");
+  if (id) {
+    const draft = items.find((p) => p.id === id);
+    if (draft) preview(draft);
+    else toast("未找到该草稿");
+  }
 }
 window.onunhandledrejection = (e) => toast(e.reason.message);
 init();

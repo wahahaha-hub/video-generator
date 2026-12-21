@@ -8,7 +8,9 @@ import { diamond } from "@meta2d/core/src/diagrams/base/diamond.js";
 import { circle } from "@meta2d/core/src/diagrams/base/circle.js";
 import history from "./physics.json";
 
-const kinds = ["陀螺仪", "连锁碰撞", "集成电路"];
+import { kinds as relayKinds, relayModel, post } from "./relay.js";
+let impeller;
+const kinds = ["陀螺仪", "连锁碰撞", "集成电路", ...relayKinds];
 const camera = new T.PerspectiveCamera(35, 16 / 9, 0.05, 180);
 const stage = new T.Scene();
 const group = new T.Group();
@@ -120,6 +122,7 @@ function setup() {
       const item = gyro.getObjectByName("Gimbal" + j);
       if (!item) throw Error("陀螺仪缺少环形支架");
     }
+    impeller = (await new GLTFLoader().loadAsync("/impeller.glb")).scene;
     return backend;
   })();
   return ready;
@@ -252,10 +255,12 @@ function importModel(nodes) {
   holder.scale.setScalar(5.6 / Math.max(width, 0.001));
   return holder;
 }
-function draw(c, kind, f, model) {
+function draw(c, kind, f, model, relay) {
+  if (relayKinds.slice(-3).includes(kind))
+    return post(c, kind, f, relay?.matrix);
   f = Math.min(1, Math.max(0, f));
   if (kind === "乐吾乐2D") {
-    diagram(c, model, f);
+    diagram(c, model, f, relay);
     return;
   }
   if (kind === "集成电路") {
@@ -282,7 +287,9 @@ function draw(c, kind, f, model) {
     imported = model;
   }
   sequence.time(f, true);
-  if (kind === "连锁碰撞") {
+  if (relayKinds.includes(kind)) {
+    relayModel(kind, group, camera, f, impeller);
+  } else if (kind === "连锁碰撞") {
     const frame = f * 130,
       idx = Math.floor(frame),
       a = history[idx],
@@ -314,6 +321,25 @@ function draw(c, kind, f, model) {
       .multiplyScalar(1 / pose.zoom);
     camera.lookAt(0, 0, 0);
   }
+  if (kind === "乐吾乐3D" && relay) {
+    const buildings = custom.children[0].children;
+    buildings.forEach((mesh, i) => {
+      const light = Math.min(
+        1,
+        Math.max(0, (f - 0.06 - (i / buildings.length) * 0.7) * 6),
+      );
+      mesh.userData.paint ??= mesh.material.color.clone();
+      mesh.material.emissive.copy(mesh.userData.paint);
+      if (mesh.material.metalness < 0.2)
+        mesh.material.color
+          .copy(mesh.userData.paint)
+          .multiplyScalar(0.015 + light * 0.67);
+      mesh.material.emissiveIntensity =
+        light * (mesh.material.metalness < 0.2 ? 1.5 : 0.06);
+    });
+    camera.position.multiplyScalar(0.77);
+    camera.lookAt(0, 0, 0);
+  }
   renderer.render(stage, camera);
   c.drawImage(renderer.domElement, -640, -360, 1280, 720);
 }
@@ -330,7 +356,7 @@ window.MotionLab = {
   },
 };
 
-function diagram(c, nodes, f) {
+function diagram(c, nodes, f, relay) {
   const x = Math.min(...nodes.map((n) => n.x)),
     y = Math.min(...nodes.map((n) => n.y));
   const w = Math.max(...nodes.map((n) => n.x + n.width)) - x,
@@ -350,6 +376,11 @@ function diagram(c, nodes, f) {
     c.rotate((n.angle * Math.PI) / 180);
     c.lineWidth = 2 / scale;
     c.strokeStyle = n.color;
+    if (relay) {
+      const q = Math.max(0, 1 - Math.abs((n.x - x) / w - f) * 6);
+      c.globalAlpha *= 0.42 + q * 0.58;
+      c.scale(1 + q * 0.09, 1 + q * 0.09);
+    }
     c.shadowColor = n.color + "66";
     c.shadowBlur = 7;
     pen(

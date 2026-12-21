@@ -1,4 +1,4 @@
-﻿const { chromium } = require("playwright");
+const { chromium } = require("playwright");
 const { buildSync } = require("esbuild");
 const code = buildSync({
   stdin: {
@@ -13,7 +13,7 @@ function Test(){
  React.useLayoutEffect(()=>{
  const c=ref.current.getContext('2d')
  c.fillStyle='#071120';c.fillRect(0,0,1280,720)
- c.save();c.translate(640,360);MotionLab.draw(c,'陀螺仪',frame/durationInFrames);c.restore()
+ c.save();c.translate(640,360);MotionLab.draw(c,'黄铜发射台',frame/durationInFrames);c.restore()
  ref.current.dataset.frame=String(frame)
  },[frame])
  return React.createElement('canvas',{width:1280,height:720,ref,id:'remotion-proof'})

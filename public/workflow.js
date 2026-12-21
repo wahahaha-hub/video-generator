@@ -170,6 +170,7 @@ function filmControls(p, redraw) {
   $("#add").hidden = true;
   $("#less").hidden = true;
   const visuals = [
+    ...(p.director.relay ? ["帧间比对", "定位刻度"] : []),
     ...Object.keys(p.models || {}),
     ...Object.keys(p.artwork || {}),
     ...Visuals.choices(p.theme, p.data, true),
