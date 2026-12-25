@@ -1,10 +1,11 @@
 const { randomUUID } = require("node:crypto");
 const generate = require("./generate.cjs");
+const sound = require("./sound.cjs");
 const engines = ["astra", "local", ...require("./glm.cjs").models];
 
 module.exports = function jobs(db, save, saveProject) {
   const history = db.jobs ??= [];
-  // Persist summaries only. A restart must never replay a paid request.
+  // Keep media references across restarts without replaying paid requests.
   for (const job of history) {
     if (["queued", "running"].includes(job.status)) {
       job.status = "failed";
@@ -21,7 +22,16 @@ module.exports = function jobs(db, save, saveProject) {
     current = { job, controller };
     job.status = "running";
     try {
-      const project = await generate(db, job, input, controller.signal);
+      // Register outputs before writing so even interrupted jobs keep their files.
+      function track(file, reused = false) {
+        controller.signal.throwIfAborted();
+        if (reused && !history.some(j => j.files?.includes(file))) return;
+        const files = job.files ??= [];
+        if (files.includes(file)) return;
+        files.push(file);
+        save();
+      }
+      const project = await generate(db, job, input, controller.signal, track);
       controller.signal.throwIfAborted();
       Object.assign(job, { status: "done", message: "已保存到我的作品", stage: 6 });
       saveProject({ projects: [project] });
@@ -68,6 +78,8 @@ module.exports = function jobs(db, save, saveProject) {
       Object.assign(job, { status: "cancelled", message: "已取消生成" });
       if (current?.job === job) current.controller.abort();
     } else if (action === "remove" && !active) {
+      if (current?.job === job) throw Error("任务正在停止，请稍后再删除");
+      sound.removeJobFiles(db, job);
       history.splice(history.indexOf(job), 1);
     } else throw Error("任务状态已变化，请刷新后重试");
     save();

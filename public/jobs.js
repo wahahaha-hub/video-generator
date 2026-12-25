@@ -112,7 +112,7 @@ function paintJobRows(root, list) {
       (active ? '<p>可关闭窗口或浏览器，保持本地服务运行即可。完成后自动保存草稿。</p>' : "") +
       '<div class="row jobActions"><button id="allJobs">全部任务</button>' +
       (active ? '<button id="cancelJob">取消生成</button><button class="primary" id="hideJob">后台运行</button>'
-        : '<button id="removeJob">删除记录</button>' +
+        : '<button id="removeJob">删除任务</button>' +
           (j.status === "done" ? '<button id="openJob" class="primary">查看作品</button>'
             : '<button id="reviseJob">重新填写</button>')) + '</div>';
   }).join("") || (query ? "<p>没有匹配的任务</p>" : "<p>暂无生成任务</p>");
@@ -125,7 +125,7 @@ function paintJobRows(root, list) {
   const j = rows[0];
   $("#allJobs").onclick = showJobs;
   async function act(action) {
-    if (!confirm(action === "cancel" ? "确定取消生成？当前进度将丢失。" : "确定删除任务记录？已保存的作品会保留。")) return;
+    if (!confirm(action === "cancel" ? "确定取消生成？已生成的文件会保留到删除任务时。" : "确定删除任务及其未被引用的缓存文件？已保存的作品和仍在使用的文件会保留。")) return;
     const panel = root;
     try {
       await api("jobs/action", { id: j.id, action });

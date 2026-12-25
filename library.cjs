@@ -181,7 +181,7 @@ async function draw(p, missing, signal, claimed, report) {
   }
   return art;
 }
-async function allocate(db, p, signal, report = () => {}) {
+async function allocate(db, p, signal, report = () => {}, track = () => {}) {
   if (
     !p?.director ||
     !Array.isArray(p.scenes) ||
@@ -208,6 +208,7 @@ async function allocate(db, p, signal, report = () => {}) {
     report("原配乐已使用，正在生成专属配乐");
     const style = Number(p.sound.music.match(/^\/score([0-3])/)?.[1] || 0);
     const file = crypto.randomUUID() + ".mp3";
+    track(file);
     await require("node:util").promisify(
       require("node:child_process").execFile,
     )(process.execPath, ["score.js", "audio-cache/" + file, String(style)], {

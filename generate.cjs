@@ -4,7 +4,7 @@ const researcher = require("./research.cjs");
 const library = require("./library.cjs");
 const sound = require("./sound.cjs");
 
-module.exports = async function generate(db, job, input, signal) {
+module.exports = async function generate(db, job, input, signal, track) {
   const { brief, engine, manual, sid, color } = input;
   const { count, data, topic } = brief;
   let { theme } = brief;
@@ -93,7 +93,7 @@ module.exports = async function generate(db, job, input, signal) {
     },
   };
   step(4, "检查作品库中的重复画面");
-  await library.allocate(db, p, signal, message => step(4, message));
+  await library.allocate(db, p, signal, message => step(4, message), track);
   step(4, "校验分镜时长和片尾时间");
   scheduleCredits(p);
   if (p.scenes.length !== count || shotStart(p, count) + p.endSeconds !== count * 6)
@@ -102,7 +102,7 @@ module.exports = async function generate(db, job, input, signal) {
   if (sid) {
     const file = await sound.produce("/speech", {
       lines: scenes.map(s => s[2]), sid, sec: 6, times: p.times, speed: p.sound.speed,
-    }, signal);
+    }, signal, track);
     p.sound.voice = "/audio/" + file;
   }
   step(6, "校验音轨并保存影片");

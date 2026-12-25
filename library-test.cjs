@@ -59,11 +59,15 @@ async function test() {
     const req = require("node:stream").Readable.from([audio]);
     req.headers = { "content-length": String(audio.length) };
     const upload = await sound.upload(req);
-    assert.throws(
-      () =>
-        lib.check(db, { ...generated, sound: { music: "/audio/" + upload } }),
-      /音频/,
-    );
+    try {
+      assert.throws(
+        () =>
+          lib.check(db, { ...generated, sound: { music: "/audio/" + upload } }),
+        /音频/,
+      );
+    } finally {
+      fs.unlinkSync(sound.cache + upload);
+    }
     assert.throws(
       () =>
         lib.check({ projects: [], pages: { one: p } }, { ...p, id: "clone" }),
