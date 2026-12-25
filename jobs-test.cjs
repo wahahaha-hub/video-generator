@@ -19,8 +19,10 @@ if (process.argv[2] === "fixture") {
       research: { searches: 2, checkedAt: Date.now(), sources: [], refs: [] },
     };
   };
+  let attempts = 0;
   require("./director.cjs").direct = async d => {
     assert.equal(d.engine, "glm-5.2");
+    if (!d.outline && ++attempts <= 2) throw Error("模拟失败");
     if (!d.outline) return { title: "模拟分镜", question: "太阳系", arc: "探索" };
     if (!d.script) return ["甲", "乙", "丙", "丁", "戊"];
     return {
@@ -62,9 +64,11 @@ async function test() {
       await p.waitForSelector("#processing");
     }
     await submit("取消运行");
+    assert.equal(await p.locator("#restartJob,#reviseJob").count(), 0);
     await p.click("#close");
     await submit("取消排队");
     assert.match(await p.textContent("#stepName"), /排队/);
+    assert.equal(await p.locator("#restartJob,#reviseJob").count(), 0);
     await p.click("#cancelJob");
     await p.waitForSelector("#removeJob");
     await p.click("#removeJob");
@@ -103,8 +107,39 @@ async function test() {
     await p.selectOption("#engine", "glm-5.2");
     await p.selectOption("#seconds", "30");
     await p.selectOption("#track", "");
+    await p.fill("#facts", "保留原始资料");
+    await p.fill("#who", "初中生");
+    await p.selectOption("#subtitle", "#ffe09c");
+    await p.click("#go");
+    await p.waitForSelector("#restartJob");
+    const snapshot = () => JSON.parse(fs.readFileSync(file));
+    const original = snapshot().jobs[0];
+    await p.reload();
+    await p.click("#jobs");
+    await p.locator(".jobRow").filter({ hasText: "太阳系" }).click();
+    await p.click("#restartJob");
+    assert.equal(await p.inputValue("#engine"), "glm-5.2");
+    assert.equal(await p.inputValue("#seconds"), "30");
+    assert.equal(await p.inputValue("#facts"), "保留原始资料");
+    assert.equal(await p.inputValue("#who"), "初中生");
+    assert.equal(await p.inputValue("#subtitle"), "#ffe09c");
+    assert.equal(await p.inputValue("#track"), "");
+    await p.click("#close");
+    assert.deepEqual(snapshot().jobs[0], original);
+    await p.locator(".jobRow").filter({ hasText: "太阳系" }).click();
+    await p.click("#restartJob");
+    await p.click("#go");
+    await p.waitForSelector("#restartJob");
+    assert.deepEqual(snapshot().jobs[0].params, original.params);
+    await p.click("#restartJob");
+    await p.fill("#idea", "太阳系新主题");
     await p.click("#go");
     await p.waitForSelector("#mp4");
+    assert.equal(snapshot().jobs.length, 2);
+    assert.equal(snapshot().jobs[0].id, original.id);
+    assert.equal(snapshot().jobs[0].created, original.created);
+    assert.equal(snapshot().jobs[0].topic, "太阳系新主题");
+    assert.equal(snapshot().projects[0].id, original.id);
     assert.equal(JSON.parse(fs.readFileSync(file)).projects[0].director.model, "glm-5.2");
     assert.deepEqual(errors, []);
     console.log("后台任务、刷新恢复、取消、关闭浏览器、草稿预览及记录删除通过");

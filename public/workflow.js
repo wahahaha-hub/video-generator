@@ -155,11 +155,15 @@ function parseSeries(value, unit) {
     unit,
   };
 }
-function create(initial = "", immediate = false, expanded = false) {
+function create(initial = "", immediate = false, expanded = false, restart = null) {
   dialog(
-    "一句话生成视频",
+    restart ? "重新开始" : "一句话生成视频",
     `
  <form id="brief">
+ ${restart ? '<p>' + (restart.params
+   ? '已填入上次的参数。可直接开始，也可以先修改。'
+   : '旧任务仅保存了主题、模型和片长，其余选项已填入默认值。') +
+   ' 确认后将从头生成，保留原任务。</p>' : ""}
  <textarea id="idea" required maxlength="500" aria-label="视频主题" placeholder="用一句话描述你想拍的内容，例如：用 90 秒解释为什么白天也能看到月亮。"></textarea>
  <div class="modeRow"><select id="engine" aria-label="生成引擎">
  <option value="astra">GPT-6.3 Astra · 联网查证</option>
@@ -213,6 +217,15 @@ function create(initial = "", immediate = false, expanded = false) {
     ($("#estimate").textContent =
       e.target.value + " 秒 · " + e.target.value / 6 + " 镜 · 16:9");
   if (!state.sound.voice) $("#narrator").disabled = true;
+  if (restart) {
+    const values = { ...restart.params, engine: restart.engine, seconds: restart.seconds };
+    for (const field of form.querySelectorAll("input, textarea, select"))
+      if (Object.hasOwn(values, field.id)) field.value = values[field.id];
+    $("#engine").onchange();
+    $("#seconds").dispatchEvent(new Event("change"));
+    if (values.series || values.source) $("#series").closest("details").open = true;
+    $("#go").textContent = "确认重新开始";
+  }
   const alive = () => form.isConnected && dlg.open;
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -256,14 +269,16 @@ function create(initial = "", immediate = false, expanded = false) {
       };
       if ($("#go").disabled) return;
       $("#go").disabled = true;
-      const fields = Array.from(form.querySelectorAll("textarea, select, input"),
-        field => [field.id, field.value]);
-      const job = await api("jobs", {
+      const input = {
         brief, engine, manual, sid,
+        look: $("#look").value, series: $("#series").value, unit: $("#unit").value,
         soundtrackId: $("#track").value,
         color: $("#subtitle").value,
-      });
-      trackJob(job, alive(), fields);
+      };
+      const job = restart
+        ? await api("jobs/action", { id: restart.id, action: "restart", input })
+        : await api("jobs", input);
+      trackJob(job, alive());
     } catch (err) {
       if (!alive()) return;
       $("#go").disabled = false;

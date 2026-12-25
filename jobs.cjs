@@ -49,7 +49,7 @@ module.exports = function jobs(db, save, saveProject) {
   function start() {
     pump().catch(err => console.error("任务状态保存失败", err.message));
   }
-  function submit(input) {
+  function submit(input, previous = null) {
     const { engine, brief, manual, sid, soundtrackId, color } = input;
     if (!engines.includes(engine) || typeof brief?.topic !== "string" ||
         !brief.topic.trim() || brief.topic.length > 500 ||
@@ -58,19 +58,37 @@ module.exports = function jobs(db, save, saveProject) {
         ![0, 5, 62].includes(sid) || !["", "auto", "0", "1", "2", "3"].includes(soundtrackId) ||
         !["", "#fffdf4", "#ffe09c", "#b5edff"].includes(color))
       throw Error("请检查生成参数");
-    const job = {
-      id: randomUUID(), topic: brief.topic, engine, seconds: brief.count * 6,
-      created: Date.now(), stage: 0, status: "queued", message: "等待前面的任务完成",
-    };
-    history.unshift(job);
-    try { save(); } catch (err) { history.shift(); throw err; }
+    const job = previous ?? { id: randomUUID(), created: Date.now() };
+    const before = { ...job };
+    // Keep the original ID, creation time and media ownership across attempts.
+    Object.assign(job, {
+      topic: brief.topic, engine, seconds: brief.count * 6,
+      stage: 0, status: "queued", message: "等待前面的任务完成",
+      params: {
+        look: input.look ?? brief.theme, who: brief.audience, facts: brief.notes,
+        series: input.series ?? "", unit: input.unit ?? "", source: manual,
+        narrator: sid, track: soundtrackId, subtitle: color,
+      },
+    });
+    delete job.operation;
+    delete job.outline;
+    if (!previous) history.unshift(job);
+    try { save(); } catch (err) {
+      if (previous) history[history.indexOf(job)] = before;
+      else history.shift();
+      throw err;
+    }
     queue.push({ job, input });
     start();
     return job;
   }
-  function action({ id, action }) {
+  function action({ id, action, input }) {
     const job = history.find(j => j.id === id);
     if (!job) throw Error("任务不存在");
+    if (action === "restart") {
+      if (job.status !== "failed") throw Error("仅生成失败的任务可以重新开始");
+      return submit(input, job);
+    }
     const active = ["queued", "running"].includes(job.status);
     if (action === "cancel" && active) {
       const index = queue.findIndex(entry => entry.job === job);
@@ -85,5 +103,5 @@ module.exports = function jobs(db, save, saveProject) {
     save();
     return history;
   }
-  return { submit, action, list: () => history };
+  return { submit: input => submit(input), action, list: () => history };
 };
