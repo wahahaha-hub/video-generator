@@ -190,7 +190,7 @@ async function run(prompt, signal, notify, drawing = false, glm = null) {
     cwd,
     windowsHide: true,
     signal,
-    timeout: 300000,
+    timeout: 20 * 60 * 1000,
   });
   let raw = "",
     searches = 0,
