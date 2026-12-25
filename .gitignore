@@ -25,4 +25,4 @@ public/engine-bundle.js
 __pycache__/
 
 # Local model credentials
-/Model/
+/model/

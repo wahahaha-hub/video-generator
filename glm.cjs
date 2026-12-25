@@ -7,11 +7,11 @@ function options(model) {
   if (!models.includes(model)) throw Error("不支持的 GLM 型号");
   let key;
   try {
-    const file = path.join(__dirname, "Model", "glm.json");
+    const file = path.join(__dirname, "model", "glm.json");
     key = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")).apiKey;
     if (typeof key !== "string" || !/^\S+$/.test(key)) throw Error();
   } catch {
-    throw Error("请在 Model/glm.json 配置智谱 Coding Plan 的 apiKey");
+    throw Error("请在 model/glm.json 配置智谱 Coding Plan 的 apiKey");
   }
   // Only this CLI process uses the ZAI provider. Never put the key in argv.
   const settings = [

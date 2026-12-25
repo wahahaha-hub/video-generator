@@ -13,7 +13,7 @@
 
 ## 可选的智谱 GLM Coding Plan
 
-安装 Codex CLI 后，在项目根目录新建 `Model/glm.json`，将下方占位符换为智谱编程套餐密钥。整个 `Model/` 目录由 Git 忽略，请勿强制提交。密钥仅由后端读取，通过环境变量交给本次 Codex CLI 进程。
+安装 Codex CLI 后，在项目根目录新建 `model/glm.json`，将下方占位符换为智谱编程套餐密钥。整个 `model/` 目录由 Git 忽略，请勿强制提交。密钥仅由后端读取，通过环境变量交给本次 Codex CLI 进程。
 
 ```json
 { "apiKey": "替换为智谱编程套餐密钥" }
