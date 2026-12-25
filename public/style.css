@@ -807,10 +807,8 @@ button[hidden] {
 .jobActions { justify-content: flex-end; flex-wrap: wrap; }
 #removeJob, #cancelJob { color: #b53434; }
 #jobDetails { overflow-wrap: anywhere; }
-@media (max-width: 920px) {
-  nav { gap: 6px; width: 96%; flex-wrap: wrap; height: auto; padding: 10px 0; }
-  nav button { padding: 6px; }
-}
+#jobList { margin-top: 14px; background: white; border-radius: 12px; overflow: hidden; }
+#jobList > p { padding: 12px 18px; color: #59657b; }
 
 #jobCount { background: #315ff6; color: white; border-radius: 1em; padding: 2px 7px; font-size: 12px; }
 .jobRow span:first-child { white-space: normal; }

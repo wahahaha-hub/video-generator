@@ -68,7 +68,9 @@ async function test() {
     await p.click("#cancelJob");
     await p.waitForSelector("#removeJob");
     await p.click("#removeJob");
-    await p.waitForSelector(".jobRow");
+    await p.waitForSelector("main #jobList .jobRow");
+    assert.equal(await p.locator("nav #jobs, dialog[open]").count(), 0);
+    assert.equal(await p.locator(".tabs #jobs.active").count(), 1);
     await p.reload();
     await p.click("#jobs");
     await p.click(".jobRow");
@@ -95,7 +97,7 @@ async function test() {
     await p.click("#removeJob");
     await p.waitForSelector("#jobList");
     assert.equal(JSON.parse(fs.readFileSync(file)).projects.length, 1);
-    await p.click("#close");
+    await p.waitForSelector("dialog[open]", { state: "hidden" });
     await p.click("#create");
     await p.fill("#idea", "太阳系");
     await p.selectOption("#engine", "glm-5.3");

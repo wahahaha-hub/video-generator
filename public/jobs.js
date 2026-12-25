@@ -8,7 +8,6 @@ const isActiveJob = j => j.status === "running" || j.status === "queued";
 const jobModel = j => ({ astra: "GPT-6.3 Astra", local: "Qwen3" })[j.engine] || j.engine.toUpperCase();
 
 function initJobs() {
-  $("#jobs").onclick = showJobs;
   pollJobs();
   window.addEventListener("focus", pollJobs);
 }
@@ -17,10 +16,11 @@ async function pollJobs() {
     try {
       await refreshJobs();
     } catch {
+      $("#listNotice")?.replaceChildren("连接中断，正在重试…");
       $("#jobNotice")?.replaceChildren("连接中断，正在重试…");
     } finally {
       clearTimeout(pollTimer);
-      pollTimer = setTimeout(pollJobs, jobRows.some(isActiveJob) || (dlg.open && $("#jobList")) ? 1300 : 8000);
+      pollTimer = setTimeout(pollJobs, jobRows.some(isActiveJob) || $("#jobList") ? 1300 : 8000);
     }
 
 }
@@ -61,26 +61,37 @@ function trackJob(job, open, fields) {
   pollJobs();
 }
 function showJobs() {
-  dialog("生成任务", '<p>任务按提交顺序生成。关闭窗口后，任务仍会继续。</p><div id="jobList"></div><small id="jobNotice"></small>', 680);
-  paintJobs();
-  refreshJobs().catch(e => toast(e.message));
+  dlg.close();
+  if (!$("#jobList")) $("#jobs").click();
 }
 function showJob(job) {
   dialog("任务进度", '<section id="processing"><div id="jobDetails"></div><small id="jobNotice"></small></section>', 620);
   $("#processing").dataset.id = job.id;
   paintJobs();
 }
-function paintJobs() {
+function updateJobCount() {
+  if (!$("#jobCount")) return;
   const count = jobRows.filter(isActiveJob).length;
   $("#jobCount").hidden = !count;
   $("#jobCount").textContent = String(count);
-  if (!dlg.open) return;
-  $("#jobNotice")?.replaceChildren("");
-  const list = $("#jobList"), details = $("#jobDetails");
-  if (!list && !details) return;
+}
+
+function paintJobs() {
+  updateJobCount();
+  $("#listNotice")?.replaceChildren("");
+  if ($("#jobList")) cards();
+  if (dlg.open && $("#jobDetails")) {
+    $("#jobNotice")?.replaceChildren("");
+    paintJobRows($("#jobDetails"), false);
+  }
+}
+function paintJobRows(root, list) {
   const selected = $("#processing")?.dataset.id;
-  const rows = list ? jobRows : jobRows.filter(j => j.id === selected);
-  const root = list || details;
+  const query = list ? $("#find").value.trim().toLowerCase() : "";
+  const rows = list
+    ? jobRows.filter(j => j.topic.toLowerCase().includes(query))
+    : jobRows.filter(j => j.id === selected);
+  if (list && $("#sort").selectedIndex) rows.sort((a, b) => b.seconds - a.seconds);
   const html = rows.map(j => {
     const active = isActiveJob(j);
     const progress = j.status === "running" ? j.stage + " / 6 · " : "";
@@ -101,18 +112,18 @@ function paintJobs() {
         : '<button id="removeJob">删除记录</button>' +
           (j.status === "done" ? '<button id="openJob" class="primary">查看作品</button>'
             : '<button id="reviseJob">重新填写</button>')) + '</div>';
-  }).join("") || '<p>暂无生成任务</p>';
+  }).join("") || (query ? "<p>没有匹配的任务</p>" : "<p>暂无生成任务</p>");
   if (root.jobHTML === html) return;
   root.jobHTML = html;
   root.innerHTML = html;
   for (const btn of root.querySelectorAll("[data-job]"))
     btn.onclick = () => showJob(jobRows.find(j => j.id === btn.dataset.job));
-  if (!details || !rows.length) return;
+  if (list || !rows.length) return;
   const j = rows[0];
   $("#allJobs").onclick = showJobs;
   async function act(action) {
     if (!confirm(action === "cancel" ? "确定取消生成？当前进度将丢失。" : "确定删除任务记录？已保存的作品会保留。")) return;
-    const panel = details;
+    const panel = root;
     try {
       await api("jobs/action", { id: j.id, action });
       if (panel.isConnected && dlg.open && action === "remove") showJobs();

@@ -122,7 +122,9 @@ function age(date) {
         ? Math.floor(m / 60) + " 小时前"
         : Math.floor(m / 1440) + " 天前";
 }
+const jobsTab = 4;
 function render() {
+  const viewingJobs = !pub && tab === jobsTab;
   $("#home").className = pub ? "" : "active";
   $("#pub").className = pub ? "active" : "";
   main.innerHTML =
@@ -156,18 +158,25 @@ function render() {
     (pub
       ? ""
       : '<div class="bar"><div class="tabs">' +
-        ["全部", "草稿", "已发布", "历史作品"]
+        ["全部", "草稿", "已发布", "历史作品", "生成任务"]
           .map(
             (n, i) =>
-              '<button class="' +
+              '<button ' + (i === jobsTab ? 'id="jobs" ' : '') + 'class="' +
               (i === tab ? "active" : "") +
               '">' +
-              n +
+              n + (i === jobsTab ? '<span id="jobCount" hidden></span>' : "") +
               "</button>",
           )
           .join("") +
         '</div><select id="sort"><option>最近更新</option><option>时长最长</option></select></div>') +
-    '<section id="cards"></section>';
+    (viewingJobs
+      ? '<section id="jobList"></section><small id="listNotice"></small>'
+      : '<section id="cards"></section>');
+  if (viewingJobs) {
+    $("#find").placeholder = "搜索生成任务";
+    $(".switch").remove();
+    $("#sort").options[0].textContent = "最近提交";
+  }
   if (!pub) {
     $("#create").onclick = () => create($("#prompt").value, false, true);
     $("#quick").onsubmit = (e) => {
@@ -180,8 +189,11 @@ function render() {
     document.querySelectorAll(".tabs button").forEach(
       (b, i) =>
         (b.onclick = () => {
+          const idea = $("#prompt").value;
           tab = i;
           render();
+          $("#prompt").value = idea;
+          if (i === jobsTab) pollJobs();
         }),
     );
   }
@@ -194,10 +206,12 @@ function render() {
         cards();
       }),
   );
+  updateJobCount();
   $("#find").oninput = cards;
   cards();
 }
 function cards() {
+  if ($("#jobList")) return paintJobRows($("#jobList"), true);
   const wrap = $("#cards");
   wrap.className = list ? "list" : "grid";
   wrap.innerHTML = "";
