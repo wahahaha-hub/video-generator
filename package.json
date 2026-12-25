@@ -4,7 +4,7 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "test": "node library-test.cjs && node smoke.cjs",
+    "test": "node library-test.cjs && node job-files-test.cjs && node smoke.cjs && node jobs-test.cjs",
     "start": "node server.js",
     "test:motion": "node engine/test.cjs",
     "bake:physics": "node engine/physics.cjs",

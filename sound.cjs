@@ -9,11 +9,12 @@ const ready = {
   ),
 };
 let pending = Promise.resolve();
-function run(exe, args, input) {
+function run(exe, args, input, signal) {
   const work = pending.then(
     () =>
       new Promise((resolve, reject) => {
         const proc = spawn(exe, args, {
+          signal,
           windowsHide: true,
           timeout: 300000,
           stdio: ["pipe", "ignore", "pipe"],
@@ -44,7 +45,7 @@ function run(exe, args, input) {
   pending = work.catch(() => {});
   return work;
 }
-async function produce(path, d) {
+async function produce(path, d, signal, track = () => {}) {
   const { lines, sid, sec, speed, times } = d;
   if (
     !ready.voice ||
@@ -69,8 +70,13 @@ async function produce(path, d) {
     throw Error("请检查语音模型、语速和文案");
   const text = JSON.stringify({ lines, sid, sec, speed, times });
   const file = crypto.createHash("sha256").update(text).digest("hex") + ".mp3";
-  if (!fs.existsSync(cache + file))
-    await run(process.execPath, ["voice.cjs", cache + file], text);
+  if (!fs.existsSync(cache + file)) {
+    const temp = crypto.randomUUID() + ".tmp.mp3";
+    track(temp);
+    await run(process.execPath, ["voice.cjs", cache + temp], text, signal);
+    track(file);
+    fs.renameSync(cache + temp, cache + file);
+  } else track(file, true);
   return file;
 }
 async function upload(req) {
@@ -93,4 +99,27 @@ async function upload(req) {
   fs.writeFileSync(cache + file, bytes);
   return file;
 }
-module.exports = { ready, produce, upload, cache };
+function removeJobFiles(db, job) {
+  if (!job.files?.length) return;
+  const keep = new Set();
+  for (const other of db.jobs)
+    if (other.id !== job.id)
+      for (const name of other.files || []) keep.add("/audio/" + name);
+  for (const project of [...db.projects, ...Object.values(db.pages)]) {
+    for (const version of [project, project.live]) {
+      keep.add(version?.sound?.voice);
+      keep.add(version?.sound?.music);
+    }
+  }
+  // Only server-generated basenames in the real cache directory can be removed.
+  const generated = /^(?:[a-f0-9]{64}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}(?:\.tmp)?)\.mp3$/;
+  if (fs.lstatSync("audio-cache").isSymbolicLink())
+    throw Error("缓存目录为链接，已停止清理");
+  for (const name of job.files) {
+    if (typeof name !== "string" || !generated.test(name) || keep.has("/audio/" + name))
+      continue;
+    const file = cache + name;
+    if (fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) fs.unlinkSync(file);
+  }
+}
+module.exports = { ready, produce, upload, cache, removeJobFiles };

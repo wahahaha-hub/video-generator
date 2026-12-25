@@ -23,7 +23,10 @@ async function test() {
   local.illustrate = async () => [art];
   try {
     second.sound.music = "";
-    const generated = await lib.allocate(db, second);
+    const steps = [];
+    const generated = await lib.allocate(db, second, undefined, msg => steps.push(msg));
+    assert.match(steps[0], /等待模型重绘第 1 镜 · 第 1\/1 批/);
+    assert.match(steps[1], /校验第 1 镜的重绘结果/);
     assert.equal(generated.scenes[0][0], "原创·能级跃迁");
     assert.equal(lib.check(db, generated).length, 2);
     V.arrange(generated);
@@ -56,11 +59,15 @@ async function test() {
     const req = require("node:stream").Readable.from([audio]);
     req.headers = { "content-length": String(audio.length) };
     const upload = await sound.upload(req);
-    assert.throws(
-      () =>
-        lib.check(db, { ...generated, sound: { music: "/audio/" + upload } }),
-      /音频/,
-    );
+    try {
+      assert.throws(
+        () =>
+          lib.check(db, { ...generated, sound: { music: "/audio/" + upload } }),
+        /音频/,
+      );
+    } finally {
+      fs.unlinkSync(sound.cache + upload);
+    }
     assert.throws(
       () =>
         lib.check({ projects: [], pages: { one: p } }, { ...p, id: "clone" }),

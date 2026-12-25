@@ -17,7 +17,8 @@ async function boot() {
   const model = await llama.loadModel({ modelPath: file });
   return { model, llama, LlamaChatSession };
 }
-async function generate(prompt, schema) {
+async function generate(prompt, schema, signal) {
+  signal?.throwIfAborted();
   if (!ready())
     throw Error(
       "未检测到 Qwen3 本地权重，请按 README 配置。没有生成替代内容。",
@@ -33,6 +34,7 @@ async function generate(prompt, schema) {
     });
     const grammar = await llama.createGrammarForJsonSchema(schema);
     const result = await session.prompt(prompt, {
+      signal,
       grammar,
       temperature: 0.56,
       maxTokens: 3300,
@@ -77,14 +79,21 @@ function checkData(data) {
       throw Error("两组数据必须和横轴等长");
   return data;
 }
-async function direct(d) {
+const glm = require("./glm.cjs");
+async function direct(d, signal) {
+  const remote = glm.models.includes(d.engine);
+  if (d.engine !== undefined && d.engine !== "local" && !remote)
+    throw Error("不支持的生成引擎");
+  const ask = remote
+    ? (prompt, schema) => glm.generate(d.engine, prompt, schema, signal)
+    : (prompt, schema) => generate(prompt, schema, signal);
   const { topic, notes, audience, theme, count, outline } = d;
   if (
     !styles[theme] ||
     ![5, 10, 15, 20].includes(count) ||
     typeof topic !== "string" ||
     !topic.trim() ||
-    topic.length > 150 ||
+    topic.length > (remote ? 500 : 150) ||
     typeof notes !== "string" ||
     notes.length > 1800 ||
     typeof audience !== "string" ||
@@ -121,7 +130,7 @@ async function direct(d) {
   });
 
   if (!outline) {
-    return generate(
+    return ask(
       "根据以下资料规划一部" +
         count * 6 +
         "秒的科普短片。提出一个反常识问题，给出可验证的机制、关键转折和结论。title 是12字以内片名，question 是核心问题，arc 是简短的因果叙事大纲，分三步，160字以内。资料：" +
@@ -146,7 +155,7 @@ async function direct(d) {
       facts;
     let note = "";
     for (let attempt = 0; attempt < 2; attempt++) {
-      const { lines } = await generate(request + note, {
+      const { lines } = await ask(request + note, {
         type: "object",
         properties: {
           lines: {
@@ -224,7 +233,7 @@ async function direct(d) {
     facts;
   let reason = "";
   for (let n = 0; n < 2; n++) {
-    const { shots } = await generate(prompt + reason, schema);
+    const { shots } = await ask(prompt + reason, schema);
     const scenes = shots.map(({ visual, camera, title }, i) => [
       visual,
       title.trim() || visual,
@@ -253,14 +262,13 @@ async function direct(d) {
       !scenes.some((s) => ["折线", "柱形", "差值"].includes(s[0]))
     )
       reason = "缺少图表，请使用折线和差值。";
-    else return { scenes, model: name, seed: crypto.randomInt(1, 2147483646) };
+    else return { scenes, model: remote ? d.engine : name, seed: crypto.randomInt(1, 2147483646) };
   }
   throw Error("分镜质检未通过。" + reason);
 }
 module.exports = {
-  async illustrate(prompt, n) {
-    const job = queue.then(() =>
-      generate(prompt, {
+  async illustrate(prompt, n, model, signal) {
+    const schema = {
         type: "object",
         properties: {
           illustrations: {
@@ -276,15 +284,18 @@ module.exports = {
             },
           },
         },
-      }),
-    );
+    };
+    if (glm.models.includes(model))
+      return (await glm.generate(model, prompt, schema, signal)).illustrations;
+    const job = queue.then(() => generate(prompt, schema, signal));
     queue = job.catch(() => {});
     return (await job).illustrations;
   },
   name,
   ready,
-  direct(d) {
-    const job = queue.then(() => direct(d));
+  direct(d, signal) {
+    if (glm.models.includes(d.engine)) return direct(d, signal);
+    const job = queue.then(() => direct(d, signal));
     queue = job.catch(() => {});
     return job;
   },
