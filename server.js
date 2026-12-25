@@ -237,7 +237,11 @@ http
         save();
         return json(usage());
       }
-      if (path === "/generate") return json(await director.direct(d));
+      if (path === "/generate") {
+        const ctl = new AbortController();
+        res.on("close", () => ctl.abort());
+        return json(await director.direct(d, ctl.signal));
+      }
       json(null, 404);
     } catch (e) {
       json(e.message, 400);

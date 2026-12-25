@@ -23,3 +23,6 @@ models/
 lab-output/
 public/engine-bundle.js
 __pycache__/
+
+# Local model credentials
+/Model/

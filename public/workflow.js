@@ -244,7 +244,14 @@ function create(initial = "", immediate = false, expanded = false) {
     `
  <form id="brief">
  <textarea id="idea" required maxlength="500" aria-label="视频主题" placeholder="用一句话描述你想拍的内容，例如：用 90 秒解释为什么白天也能看到月亮。"></textarea>
- <div class="modeRow"><select id="engine" aria-label="生成引擎"><option value="astra">GPT-6.3 Astra · 联网查证</option><option value="local">Qwen3 · 本地离线</option></select><small id="privacy">使用本机 Codex 登录，提示词和资料将发送到云端</small></div>
+ <div class="modeRow"><select id="engine" aria-label="生成引擎">
+ <option value="astra">GPT-6.3 Astra · 联网查证</option>
+ <option value="local">Qwen3 · 本地离线</option>
+ <optgroup label="智谱 Coding Plan">
+ <option value="glm-5.4">GLM-5.4</option>
+ <option value="glm-5.3">GLM-5.3</option>
+ <option value="glm-5.3-flash">GLM-5.3-Flash</option>
+ </optgroup></select><small id="privacy">使用本机 Codex 登录，提示词和资料将发送到云端</small></div>
  <details id="advanced"><summary>高级设置 · 选填</summary>
  <div class="row"><label>视觉方向<select id="look"><option value="0">AI 自动选择</option><option value="7">深空观测 · 科幻</option><option value="8">光影纪实 · 数据</option><option value="9">微观世界 · 科普</option><option value="6">立体剧场 · 人物</option></select></label>
  <label>片长<select id="seconds"><option>30</option><option>60</option><option selected>90</option><option>120</option></select></label>
@@ -282,7 +289,9 @@ function create(initial = "", immediate = false, expanded = false) {
     $("#privacy").textContent =
       $("#engine").value === "astra"
         ? "使用本机 Codex 登录，提示词和资料将发送到云端"
-        : "仅在本机处理，不进行网络查证";
+        : $("#engine").value === "local"
+          ? "仅在本机处理，不进行网络查证"
+          : "通过 Codex CLI 使用智谱 Coding Plan，资料将发送到智谱，不联网查证";
   };
   $("#seconds").onchange = (e) =>
     ($("#estimate").textContent =
@@ -299,13 +308,14 @@ function create(initial = "", immediate = false, expanded = false) {
     fail.textContent = "";
     try {
       const topic = $("#idea").value.trim(),
-        online = $("#engine").value === "astra";
+        engine = $("#engine").value,
+        online = engine === "astra";
       const requested = topic.match(/(?:^|[^0-9])(30|60|90|120)\s*秒/)?.[1];
       const count =
         Number(immediate && requested ? requested : $("#seconds").value) / 6;
       let theme = +$("#look").value,
         sid = +$("#narrator").value;
-      if (!online && topic.length > 150)
+      if (engine === "local" && topic.length > 150)
         throw Error("离线模式主题最多 150 字，请将详细内容放入资料栏");
       if (!online && !theme)
         theme = /星|宇宙|太空|月球|天文/.test(topic)
@@ -381,16 +391,16 @@ function create(initial = "", immediate = false, expanded = false) {
             " 个镜头",
         );
       } else {
+        const controller = new AbortController();
+        stop = () => controller.abort();
+        const generate = (extra) =>
+          api("generate", { ...brief, engine, ...extra }, controller.signal);
         step(1, "梳理资料，构建叙事");
-        outline = await api("generate", brief);
+        outline = await generate();
         step(2, "编写逐镜解说，核算对照数据");
-        const script = await api("generate", { ...brief, outline });
+        const script = await generate({ outline });
         step(3, "安排分镜和运镜");
-        ({ scenes, model, seed } = await api("generate", {
-          ...brief,
-          outline,
-          script,
-        }));
+        ({ scenes, model, seed } = await generate({ outline, script }));
         if (soundtrackId === "auto")
           soundtrackId = { 6: "3", 7: "0", 8: "3", 9: "2" }[theme];
       }

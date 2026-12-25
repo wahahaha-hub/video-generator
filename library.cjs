@@ -162,7 +162,7 @@ async function draw(p, missing, signal, claimed) {
     ].join("\n");
     const results = remote
       ? await engine.illustrate(prompt, signal)
-      : await engine.illustrate(prompt, rows.length);
+      : await engine.illustrate(prompt, rows.length, p.director.model, signal);
     if (results.length !== rows.length) throw Error("原创画面数量不符，请重试");
     for (const [j, value] of results.entries()) {
       const key = drawingKey(value);

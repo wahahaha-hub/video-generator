@@ -48,6 +48,11 @@ const path = require("node:path");
     await p.click("#create");
     assert.equal(await p.inputValue("#engine"), "astra");
     assert.equal(await p.inputValue("#idea"), submitted.topic);
+    for (const model of require("./glm.cjs").models) {
+      await p.selectOption("#engine", model);
+      assert.equal(await p.inputValue("#engine"), model);
+      assert.match(await p.textContent("#privacy"), /智谱 Coding Plan.*不联网查证/);
+    }
     await p.selectOption("#engine", "local");
     assert.match(await p.textContent("#privacy"), /不进行网络查证/);
     const { result } = require("./research.cjs");
