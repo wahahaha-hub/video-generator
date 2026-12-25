@@ -84,7 +84,7 @@ function paintJobRows(root, list) {
   const selected = $("#processing")?.dataset.id;
   const query = list ? $("#find").value.trim().toLowerCase() : "";
   const rows = list
-    ? jobRows.filter(j => j.topic.toLowerCase().includes(query))
+    ? jobRows.filter(j => j.status !== "done" && j.topic.toLowerCase().includes(query))
     : jobRows.filter(j => j.id === selected);
   if (list && $("#sort").selectedIndex) rows.sort((a, b) => b.seconds - a.seconds);
   const html = rows.map(j => {
@@ -137,7 +137,7 @@ function paintJobRows(root, list) {
       const p = items.find(x => x.id === j.id);
       if (!p) return toast("未找到草稿，请刷新页面");
       pub = false;
-      tab = 0;
+      tab = 1;
       render();
       preview(p);
     };
