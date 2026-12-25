@@ -94,15 +94,18 @@ function paintJobRows(root, list) {
   if (list && $("#sort").selectedIndex) rows.sort((a, b) => b.seconds - a.seconds);
   const html = rows.map(j => {
     const active = isActiveJob(j);
-    const progress = j.status === "running" ? j.stage + " / 6 · " : "";
+    const failed = j.status === "failed";
+    const progress = (j.status === "running" || failed) && j.stage ? j.stage + " / 6 · " : "";
+    const operation = failed ? j.operation : active ? j.message : "";
     const meta = jobModel(j) + " · " + j.seconds + " 秒 · " +
       new Date(j.created).toLocaleString("zh-CN", { hour12: false });
     const name = '<b>' + esc(j.topic) + '</b><small>' + esc(meta) + '</small>';
     if (list)
       return '<button class="jobRow" data-job="' + j.id + '"><span>' + name +
+        (operation ? '<small class="jobOperation">' + esc(operation) + '</small>' : "") +
         '</span><span>' + progress + jobLabels[j.status] + '</span></button>';
     return '<div class="jobInfo">' + name + '</div><p id="stepName">' +
-      jobLabels[j.status] + '　' + progress + esc(j.status === "failed" || j.status === "cancelled" ? "" : j.message) +
+      progress + jobLabels[j.status] + '　' + esc(operation || (j.status === "done" ? j.message : "")) +
       '</p><progress max="6" value="' + (active ? Math.max(0, j.stage - 0.5) : j.stage) +
       '"></progress><p>' + esc(j.outline || "") + '</p>' +
       (j.status === "failed" ? '<p id="failure" role="alert">' + esc(j.message) + '</p>' : "") +

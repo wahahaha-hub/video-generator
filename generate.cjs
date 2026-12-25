@@ -13,7 +13,7 @@ module.exports = async function generate(db, job, input, signal) {
   let source = manual;
   function step(stage, message) {
     signal.throwIfAborted();
-    Object.assign(job, { stage, message });
+    Object.assign(job, { stage, message, operation: message });
   }
   let outline, scenes, model, seed, research;
   if (online) {
@@ -92,8 +92,9 @@ module.exports = async function generate(db, job, input, signal) {
       music: soundtrackId === "" ? "" : "/score" + soundtrackId + ".mp3",
     },
   };
-  step(4, "检查全库素材，重绘重复主体并匹配专属配乐");
-  await library.allocate(db, p, signal);
+  step(4, "检查作品库中的重复画面");
+  await library.allocate(db, p, signal, message => step(4, message));
+  step(4, "校验分镜时长和片尾时间");
   scheduleCredits(p);
   if (p.scenes.length !== count || shotStart(p, count) + p.endSeconds !== count * 6)
     throw Error("时间轴校验失败");

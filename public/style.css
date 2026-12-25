@@ -812,3 +812,4 @@ button[hidden] {
 
 #jobCount { background: #315ff6; color: white; border-radius: 1em; padding: 2px 7px; font-size: 12px; }
 .jobRow span:first-child { white-space: normal; }
+.jobRow .jobOperation { display: block; margin-top: 4px; color: #2855cd; }
