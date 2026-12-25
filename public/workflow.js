@@ -1,41 +1,3 @@
-function citations(p) {
-  return [
-    ...new Set(
-      (p.source || "")
-        .split(/\r?\n/)
-        .map((x) => x.trim().replace(/^资料\s*[/：:]\s*/, ""))
-        .filter(Boolean),
-    ),
-  ];
-}
-function scheduleCredits(p) {
-  Visuals.arrange(p);
-  if (!p?.director || !p.times || p.endSeconds !== undefined) return p;
-  return adjustCredits(p, p.source || "");
-}
-function adjustCredits(p, source) {
-  const old = p.endSeconds || 0;
-  p.source = source;
-  const rows = citations(p);
-  p.endSeconds = rows.length ? Math.min(8, 3 + rows.length) : 0;
-  // Preserve the timing of previously synthesized dialogue in older snapshots.
-  if (!p.sound?.voice)
-    for (let n = old; n < p.endSeconds; n++) {
-      const weights = p.times.map((v, i) =>
-        v < 4 ? -Infinity : v - p.scenes[i][2].length / 5,
-      );
-      const j = weights.indexOf(Math.max(...weights));
-      if (weights[j] === -Infinity) break;
-      p.times[j]--;
-    }
-  if (!p.sound?.voice)
-    for (let n = p.endSeconds; n < old; n++) {
-      const min = Math.min(...p.times);
-      if (min >= 30) break;
-      p.times[p.times.indexOf(min)]++;
-    }
-  return p;
-}
 function sourceField(id) {
   return (
     '<label for="' +
@@ -50,25 +12,6 @@ function readSources(field) {
   if (rows.length > 4 || rows.some((r) => Array.from(r).length > 90))
     throw Error("请将资料整理为最多四条，每条不超过 90 字");
   return rows.join("\n");
-}
-function shotLengths(scenes) {
-  const lengths = scenes.map((s) => {
-    const len = s[2].replace(/[，。、！？]/g, "").length;
-    return (
-      len / 3 +
-      (s[3] === "俯冲" ? -0.85 : s[3] === "环绕" ? 0.7 : 0) +
-      (["折线", "差值", "账本"].includes(s[0]) ? 1.1 : 0)
-    );
-  });
-  const times = scenes.map(() => 4);
-  for (let n = 0; n < 2 * scenes.length; n++) {
-    const scores = lengths.map((len, i) => len - times[i]);
-    times[scores.indexOf(Math.max(...scores))]++;
-  }
-  return times;
-}
-function shotStart(p, i) {
-  return p.times ? p.times.slice(0, i).reduce((a, b) => a + b, 0) : p.sec * i;
 }
 function atShot(p, t) {
   if (!p.times) return Math.min(p.scenes.length - 1, Math.floor(t / p.sec));
@@ -93,32 +36,6 @@ function settings() {
       (state.sound.voice ? "可用" : "未安装") +
       "</p>",
   );
-}
-async function researchPlan(brief, signal, report) {
-  const response = await fetch("/research", {
-    method: "POST",
-    headers: { "X-Token": state.token, "Content-Type": "application/json" },
-    body: JSON.stringify(brief),
-    signal,
-  });
-  if (!response.ok) throw Error(await response.json());
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += value;
-    const lines = buffer.split("\n");
-    buffer = lines.pop();
-    for (const line of lines) {
-      if (!line) continue;
-      const event = JSON.parse(line);
-      if (event.error) throw Error(event.error);
-      if (event.plan) return event.plan;
-      report(event);
-    }
-  }
-  throw Error("联网会话中断，请重试");
 }
 function evidencePanel(p, root) {
   const info = p.director?.research;
@@ -266,12 +183,10 @@ function create(initial = "", immediate = false, expanded = false) {
  <label>字幕<select id="subtitle"><option value="#fffdf4">暖白</option><option value="#ffe09c">浅金</option><option value="#b5edff">冰蓝</option><option value="">不显示</option></select></label></div>
  </details><div class="bar"><small id="estimate">90 秒 · 15 镜 · 16:9</small><button class="primary" id="go">${icon("sparkles")}生成影片</button></div>
  </form>
- <section id="processing" hidden><p id="stepName"></p><progress max="6" value="0"></progress><p id="treatment"></p><div id="reel"></div></section>
  <p role="alert" id="failure"></p>`,
     680,
   );
   const form = $("#brief"),
-    panel = $("#processing"),
     fail = $("#failure");
   for (const opt of $("#track").options)
     if (/^[0-3]$/.test(opt.value) && state.occupiedMusic?.[opt.value]?.length)
@@ -298,11 +213,6 @@ function create(initial = "", immediate = false, expanded = false) {
       e.target.value + " 秒 · " + e.target.value / 6 + " 镜 · 16:9");
   if (!state.sound.voice) $("#narrator").disabled = true;
   const alive = () => form.isConnected && dlg.open;
-  function step(n, msg) {
-    if (!alive()) throw Error("已停止");
-    $("#stepName").textContent = n + " / 6　" + msg;
-    $("progress").value = n - 0.5;
-  }
   form.onsubmit = async (e) => {
     e.preventDefault();
     fail.textContent = "";
@@ -333,7 +243,6 @@ function create(initial = "", immediate = false, expanded = false) {
       if (!topic) throw Error("请输入主题");
       const data = parseSeries($("#series").value, $("#unit").value.trim()),
         manual = readSources($("#source"));
-      let source = manual;
 
       const brief = {
         topic,
@@ -344,140 +253,19 @@ function create(initial = "", immediate = false, expanded = false) {
         notes: $("#facts").value.trim(),
         voice: !!sid,
       };
-      let soundtrackId = $("#track").value,
-        color = $("#subtitle").value;
-      form.hidden = true;
-      panel.hidden = false;
-      $("#reel").replaceChildren();
-      $("#treatment").textContent = "";
-      let outline, scenes, model, seed, research;
-      if (online) {
-        const controller = new AbortController();
-        stop = () => controller.abort();
-        step(1, "GPT-6.3 Astra 正在检索公开资料");
-        const plan = await researchPlan(
-          brief,
-          controller.signal,
-          ({ searches, links }) => {
-            if (searches)
-              step(
-                2,
-                "已进行 " +
-                  searches +
-                  " 次检索与查阅，打开 " +
-                  links +
-                  " 个网页，正在核对资料并编排分镜",
-              );
-          },
-        );
-        ({ outline, scenes, model, seed, research, theme } = plan);
-        if (soundtrackId === "auto")
-          soundtrackId = /无配乐|不加音乐|不要配乐/.test(topic)
-            ? ""
-            : String(plan.music);
-        const user = manual ? manual.split("\n") : [];
-        const titles = research.sources.map((x) => x.title);
-        const labels = [...new Set([...user, ...titles])];
-        source = labels
-          .slice(0, 4)
-          .map((s) => s.slice(0, Math.floor(216 / Math.min(labels.length, 4))))
-          .join("\n");
-        step(
-          3,
-          "已核对 " +
-            research.sources.length +
-            " 个来源，生成 " +
-            count +
-            " 个镜头",
-        );
-      } else {
-        const controller = new AbortController();
-        stop = () => controller.abort();
-        const generate = (extra) =>
-          api("generate", { ...brief, engine, ...extra }, controller.signal);
-        step(1, "梳理资料，构建叙事");
-        outline = await generate();
-        step(2, "编写逐镜解说，核算对照数据");
-        const script = await generate({ outline });
-        step(3, "安排分镜和运镜");
-        ({ scenes, model, seed } = await generate({ outline, script }));
-        if (soundtrackId === "auto")
-          soundtrackId = { 6: "3", 7: "0", 8: "3", 9: "2" }[theme];
-      }
-      $("#treatment").textContent = outline.question + "　" + outline.arc;
-
-      const p = {
-        id: crypto.randomUUID(),
-        name: outline.title || topic,
-        theme,
-        sec: 6,
-        times: shotLengths(scenes),
-        scenes,
-        source,
-        data,
-        captionColor: color || "#fffdf4",
-        fontSize: 38,
-        subtitles: !!color,
-        director: { seed, model, outline, research },
-        date: Date.now(),
-        sound: {
-          sid,
-          voice: "",
-          speed: 1.1,
-          level: sid ? 35 : 62,
-          gain: 94,
-          fade: true,
-          duck: true,
-          music: soundtrackId === "" ? "" : "/score" + soundtrackId + ".mp3",
-        },
-      };
-      step(4, "检查全库素材，重绘重复主体并匹配专属配乐");
-      const drawing = new AbortController();
-      stop = () => drawing.abort();
-      Object.assign(p, await api("allocate", p, drawing.signal));
-      if (!alive()) return;
-      scheduleCredits(p);
-      if (p.scenes.length !== count || duration(p) !== count * 6)
-        throw Error("时间轴校验失败");
-      step(4, "合成场景，检查字幕和关键帧");
-      for (let j = 0; j < count; j++) {
-        if (!alive()) return;
-        const canvas = document.createElement("canvas");
-        canvas.width = 416;
-        canvas.height = 234;
-        frame(canvas, p, shotStart(p, j) + p.times[j] * 0.62);
-        $("#reel").append(canvas);
-        await new Promise(requestAnimationFrame);
-      }
-      step(5, sid ? "合成分镜旁白并混音" : "检查音乐与淡入淡出");
-      if (sid)
-        p.sound.voice =
-          "/audio/" +
-          (await api("speech", {
-            lines: scenes.map((s) => s[2]),
-            sid,
-            sec: 6,
-            times: p.times,
-            speed: p.sound.speed,
-          }));
-      step(6, "校验音轨并保存影片");
-      const track = soundtrack(p);
-      if (track) {
-        try {
-          await track.ready;
-        } finally {
-          await track.context.close();
-        }
-      }
-      if (!alive()) return;
-      p.date = Date.now();
-      tab = 0;
-      await save(p);
-      if (alive()) preview(p);
+      if ($("#go").disabled) return;
+      $("#go").disabled = true;
+      const fields = Array.from(form.querySelectorAll("textarea, select, input"),
+        field => [field.id, field.value]);
+      const job = await api("jobs", {
+        brief, engine, manual, sid,
+        soundtrackId: $("#track").value,
+        color: $("#subtitle").value,
+      });
+      trackJob(job, alive(), fields);
     } catch (err) {
       if (!alive()) return;
-      form.hidden = false;
-      panel.hidden = true;
+      $("#go").disabled = false;
       fail.textContent = err.message;
     }
   };

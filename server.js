@@ -50,9 +50,51 @@ function usage() {
   });
   return { visualOwners, occupiedMusic };
 }
+function saveProject(d) {
+  if (!Array.isArray(d.projects) || !d.projects[0]?.id)
+    throw Error("缺少作品");
+  const latest = d.projects[0];
+  for (const p of [latest, d.publish])
+    if (p?.director && !Visuals.valid(p.scenes))
+      throw Error("分镜素材重复，请换用未使用的画面");
+  if (d.publish && d.publish.id !== latest.id)
+    throw Error("发布版本与草稿不匹配");
+  if (
+    d.publish &&
+    Boolean(d.publish.director) !== Boolean(latest.director)
+  )
+    throw Error("发布类型不匹配");
+  const old = db.projects.find((x) => x.id === latest.id);
+  if (!latest.director && (!old || old.director))
+    throw Error("新影片必须由 AI 生成");
+  const claims = [
+    ...library.check(db, latest),
+    ...library.check(db, d.publish),
+  ];
+  if (old?.director) {
+    const prev = Visuals.arrange(structuredClone(old));
+    for (const row of prev.scenes)
+      claims.push(...library.keys(prev, row));
+    for (const url of [prev.sound?.music, prev.sound?.voice])
+      if (url) claims.push(library.fingerprint(url));
+  }
+  db.owners ??= {};
+  for (const key of claims) db.owners[key] ??= latest.id;
+  db.projects = [
+    latest,
+    ...(db.projects || []).filter((x) => x.id !== latest.id),
+  ];
+  if (d.publish) db.pages[d.publish.id] = d.publish;
+  if (d.offline) delete db.pages[d.offline];
+  save();
+  return usage();
+}
+const jobs = require("./jobs.cjs")(db, save, saveProject);
 const visualsBundle = require("./engine/bundle.cjs")();
 const compare = require("./engine/compare.cjs");
 const assets = {
+  "/timing.js": "public/timing.js",
+  "/jobs.js": "public/jobs.js",
   "/impeller.glb": "public/impeller.glb",
   "/gyro.glb": "public/gyro.glb",
   "/le-scene.js": "public/le-scene.js",
@@ -146,6 +188,7 @@ http
         return;
       }
       if (!local) return json("仅支持本机管理", 403);
+      if (path === "/jobs" && req.method === "GET") return json(jobs.list());
       if (path === "/state")
         return json({
           projects: db.projects,
@@ -167,6 +210,8 @@ http
           throw Error("数据过大");
       }
       const d = JSON.parse(body);
+      if (path === "/jobs") return json(jobs.submit(d));
+      if (path === "/jobs/action") return json(jobs.action(d));
       if (path === "/compare") return json(await compare.compare(d));
       if (path === "/research") {
         if (researching) return json("已有影片正在联网生成，请稍后再试", 409);
@@ -198,45 +243,7 @@ http
         return json(await library.allocate(db, d, ctl.signal));
       }
       if (path === "/speech") return json(await sound.produce(path, d));
-      if (path === "/save") {
-        if (!Array.isArray(d.projects) || !d.projects[0]?.id)
-          throw Error("缺少作品");
-        const latest = d.projects[0];
-        for (const p of [latest, d.publish])
-          if (p?.director && !Visuals.valid(p.scenes))
-            throw Error("分镜素材重复，请换用未使用的画面");
-        if (d.publish && d.publish.id !== latest.id)
-          throw Error("发布版本与草稿不匹配");
-        if (
-          d.publish &&
-          Boolean(d.publish.director) !== Boolean(latest.director)
-        )
-          throw Error("发布类型不匹配");
-        const old = db.projects.find((x) => x.id === latest.id);
-        if (!latest.director && (!old || old.director))
-          throw Error("新影片必须由 AI 生成");
-        const claims = [
-          ...library.check(db, latest),
-          ...library.check(db, d.publish),
-        ];
-        if (old?.director) {
-          const prev = Visuals.arrange(structuredClone(old));
-          for (const row of prev.scenes)
-            claims.push(...library.keys(prev, row));
-          for (const url of [prev.sound?.music, prev.sound?.voice])
-            if (url) claims.push(library.fingerprint(url));
-        }
-        db.owners ??= {};
-        for (const key of claims) db.owners[key] ??= latest.id;
-        db.projects = [
-          latest,
-          ...(db.projects || []).filter((x) => x.id !== latest.id),
-        ];
-        if (d.publish) db.pages[d.publish.id] = d.publish;
-        if (d.offline) delete db.pages[d.offline];
-        save();
-        return json(usage());
-      }
+      if (path === "/save") return json(saveProject(d));
       if (path === "/generate") {
         const ctl = new AbortController();
         res.on("close", () => ctl.abort());

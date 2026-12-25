@@ -318,10 +318,9 @@ async function save(p, extra = {}) {
   if (p.artwork)
     for (const name of Object.keys(p.artwork))
       if (!p.scenes.some((s) => s[0] === name)) delete p.artwork[name];
-  const next = [p, ...items.filter((x) => x.id !== p.id)];
   const response = await api("save", { projects: [p], ...extra });
   if (response?.visualOwners) Object.assign(state, response);
-  items = next;
+  items = [p, ...items.filter((x) => x.id !== p.id)];
   render();
 }
 const styles = (i) =>
@@ -843,6 +842,7 @@ async function init() {
   $("#lab").onclick = previewLab;
   document.querySelectorAll("nav button").forEach((b) => (b.disabled = false));
   $("#settings").onclick = settings;
+  initJobs();
   render();
   const id = new URLSearchParams(location.search).get("draft");
   if (id) {

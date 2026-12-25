@@ -29,12 +29,13 @@ const path = require("node:path");
     await p.waitForSelector("#create");
     // The quick path must submit one idea, retain input on errors and never fall back to local generation.
     let submitted;
-    await p.route("**/research", (r) => {
-      submitted = r.request().postDataJSON();
+    await p.route("**/jobs", (r) => {
+      if (r.request().method() === "GET") return r.continue();
+      submitted = r.request().postDataJSON().brief;
       return r.fulfill({
-        status: 200,
-        contentType: "application/x-ndjson",
-        body: JSON.stringify({ error: "未检测到联网检索" }) + "\n",
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify("未检测到联网检索"),
       });
     });
     await p.fill("#prompt", "为什么能看见月亮");

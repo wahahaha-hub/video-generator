@@ -9,11 +9,12 @@ const ready = {
   ),
 };
 let pending = Promise.resolve();
-function run(exe, args, input) {
+function run(exe, args, input, signal) {
   const work = pending.then(
     () =>
       new Promise((resolve, reject) => {
         const proc = spawn(exe, args, {
+          signal,
           windowsHide: true,
           timeout: 300000,
           stdio: ["pipe", "ignore", "pipe"],
@@ -44,7 +45,7 @@ function run(exe, args, input) {
   pending = work.catch(() => {});
   return work;
 }
-async function produce(path, d) {
+async function produce(path, d, signal) {
   const { lines, sid, sec, speed, times } = d;
   if (
     !ready.voice ||
@@ -69,8 +70,11 @@ async function produce(path, d) {
     throw Error("请检查语音模型、语速和文案");
   const text = JSON.stringify({ lines, sid, sec, speed, times });
   const file = crypto.createHash("sha256").update(text).digest("hex") + ".mp3";
-  if (!fs.existsSync(cache + file))
-    await run(process.execPath, ["voice.cjs", cache + file], text);
+  if (!fs.existsSync(cache + file)) {
+    const temp = cache + crypto.randomUUID() + ".tmp.mp3";
+    await run(process.execPath, ["voice.cjs", temp], text, signal);
+    fs.renameSync(temp, cache + file);
+  }
   return file;
 }
 async function upload(req) {

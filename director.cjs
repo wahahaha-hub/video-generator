@@ -17,7 +17,8 @@ async function boot() {
   const model = await llama.loadModel({ modelPath: file });
   return { model, llama, LlamaChatSession };
 }
-async function generate(prompt, schema) {
+async function generate(prompt, schema, signal) {
+  signal?.throwIfAborted();
   if (!ready())
     throw Error(
       "未检测到 Qwen3 本地权重，请按 README 配置。没有生成替代内容。",
@@ -33,6 +34,7 @@ async function generate(prompt, schema) {
     });
     const grammar = await llama.createGrammarForJsonSchema(schema);
     const result = await session.prompt(prompt, {
+      signal,
       grammar,
       temperature: 0.56,
       maxTokens: 3300,
@@ -84,7 +86,7 @@ async function direct(d, signal) {
     throw Error("不支持的生成引擎");
   const ask = remote
     ? (prompt, schema) => glm.generate(d.engine, prompt, schema, signal)
-    : generate;
+    : (prompt, schema) => generate(prompt, schema, signal);
   const { topic, notes, audience, theme, count, outline } = d;
   if (
     !styles[theme] ||
@@ -285,7 +287,7 @@ module.exports = {
     };
     if (glm.models.includes(model))
       return (await glm.generate(model, prompt, schema, signal)).illustrations;
-    const job = queue.then(() => generate(prompt, schema));
+    const job = queue.then(() => generate(prompt, schema, signal));
     queue = job.catch(() => {});
     return (await job).illustrations;
   },
@@ -293,7 +295,7 @@ module.exports = {
   ready,
   direct(d, signal) {
     if (glm.models.includes(d.engine)) return direct(d, signal);
-    const job = queue.then(() => direct(d));
+    const job = queue.then(() => direct(d, signal));
     queue = job.catch(() => {});
     return job;
   },

@@ -1,0 +1,77 @@
+const { randomUUID } = require("node:crypto");
+const generate = require("./generate.cjs");
+const engines = ["astra", "local", ...require("./glm.cjs").models];
+
+module.exports = function jobs(db, save, saveProject) {
+  const history = db.jobs ??= [];
+  // Persist summaries only. A restart must never replay a paid request.
+  for (const job of history) {
+    if (["queued", "running"].includes(job.status)) {
+      job.status = "failed";
+      job.message = "服务已重启，生成中断，请重新提交";
+    }
+  }
+  const queue = [];
+  let current;
+
+  async function pump() {
+    if (current || !queue.length) return;
+    const { job, input } = queue.shift();
+    const controller = new AbortController();
+    current = { job, controller };
+    job.status = "running";
+    try {
+      const project = await generate(db, job, input, controller.signal);
+      controller.signal.throwIfAborted();
+      Object.assign(job, { status: "done", message: "已保存到我的作品", stage: 6 });
+      saveProject({ projects: [project] });
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        job.status = "failed";
+        job.message = err.message || "生成失败";
+        save();
+      }
+    } finally {
+      current = null;
+      start();
+    }
+  }
+  function start() {
+    pump().catch(err => console.error("任务状态保存失败", err.message));
+  }
+  function submit(input) {
+    const { engine, brief, manual, sid, soundtrackId, color } = input;
+    if (!engines.includes(engine) || typeof brief?.topic !== "string" ||
+        !brief.topic.trim() || brief.topic.length > 500 ||
+        ![5, 10, 15, 20].includes(brief.count) ||
+        typeof manual !== "string" || manual.length > 1000 ||
+        ![0, 5, 62].includes(sid) || !["", "auto", "0", "1", "2", "3"].includes(soundtrackId) ||
+        !["", "#fffdf4", "#ffe09c", "#b5edff"].includes(color))
+      throw Error("请检查生成参数");
+    const job = {
+      id: randomUUID(), topic: brief.topic, engine, seconds: brief.count * 6,
+      created: Date.now(), stage: 0, status: "queued", message: "等待前面的任务完成",
+    };
+    history.unshift(job);
+    try { save(); } catch (err) { history.shift(); throw err; }
+    queue.push({ job, input });
+    start();
+    return job;
+  }
+  function action({ id, action }) {
+    const job = history.find(j => j.id === id);
+    if (!job) throw Error("任务不存在");
+    const active = ["queued", "running"].includes(job.status);
+    if (action === "cancel" && active) {
+      const index = queue.findIndex(entry => entry.job === job);
+      if (index >= 0) queue.splice(index, 1);
+      Object.assign(job, { status: "cancelled", message: "已取消生成" });
+      if (current?.job === job) current.controller.abort();
+    } else if (action === "remove" && !active) {
+      history.splice(history.indexOf(job), 1);
+    } else throw Error("任务状态已变化，请刷新后重试");
+    save();
+    return history;
+  }
+  return { submit, action, list: () => history };
+};
