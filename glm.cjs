@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const research = require("./research.cjs");
-const models = ["glm-5.4", "glm-5.3", "glm-5.3-flash"];
+const models = ["glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.2"];
 
 function options(model) {
   if (!models.includes(model)) throw Error("不支持的 GLM 型号");

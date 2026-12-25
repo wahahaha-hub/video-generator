@@ -20,7 +20,7 @@ if (process.argv[2] === "fixture") {
     };
   };
   require("./director.cjs").direct = async d => {
-    assert.equal(d.engine, "glm-5.3");
+    assert.equal(d.engine, "glm-5.2");
     if (!d.outline) return { title: "模拟分镜", question: "太阳系", arc: "探索" };
     if (!d.script) return ["甲", "乙", "丙", "丁", "戊"];
     return {
@@ -100,12 +100,12 @@ async function test() {
     await p.waitForSelector("dialog[open]", { state: "hidden" });
     await p.click("#create");
     await p.fill("#idea", "太阳系");
-    await p.selectOption("#engine", "glm-5.3");
+    await p.selectOption("#engine", "glm-5.2");
     await p.selectOption("#seconds", "30");
     await p.selectOption("#track", "");
     await p.click("#go");
     await p.waitForSelector("#mp4");
-    assert.equal(JSON.parse(fs.readFileSync(file)).projects[0].director.model, "glm-5.3");
+    assert.equal(JSON.parse(fs.readFileSync(file)).projects[0].director.model, "glm-5.2");
     assert.deepEqual(errors, []);
     console.log("后台任务、刷新恢复、取消、关闭浏览器、草稿预览及记录删除通过");
   } finally {

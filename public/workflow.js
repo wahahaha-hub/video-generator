@@ -168,6 +168,7 @@ function create(initial = "", immediate = false, expanded = false) {
  <option value="glm-5.4">GLM-5.4</option>
  <option value="glm-5.3">GLM-5.3</option>
  <option value="glm-5.3-flash">GLM-5.3-Flash</option>
+ <option value="glm-5.2">GLM-5.2</option>
  </optgroup></select><small id="privacy">使用本机 Codex 登录，提示词和资料将发送到云端</small></div>
  <details id="advanced"><summary>高级设置 · 选填</summary>
  <div class="row"><label>视觉方向<select id="look"><option value="0">AI 自动选择</option><option value="7">深空观测 · 科幻</option><option value="8">光影纪实 · 数据</option><option value="9">微观世界 · 科普</option><option value="6">立体剧场 · 人物</option></select></label>
