@@ -29,12 +29,13 @@ const path = require("node:path");
     await p.waitForSelector("#create");
     // The quick path must submit one idea, retain input on errors and never fall back to local generation.
     let submitted;
-    await p.route("**/research", (r) => {
-      submitted = r.request().postDataJSON();
+    await p.route("**/jobs", (r) => {
+      if (r.request().method() === "GET") return r.continue();
+      submitted = r.request().postDataJSON().brief;
       return r.fulfill({
-        status: 200,
-        contentType: "application/x-ndjson",
-        body: JSON.stringify({ error: "未检测到联网检索" }) + "\n",
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify("未检测到联网检索"),
       });
     });
     await p.fill("#prompt", "为什么能看见月亮");
@@ -48,6 +49,11 @@ const path = require("node:path");
     await p.click("#create");
     assert.equal(await p.inputValue("#engine"), "astra");
     assert.equal(await p.inputValue("#idea"), submitted.topic);
+    for (const model of require("./glm.cjs").models) {
+      await p.selectOption("#engine", model);
+      assert.equal(await p.inputValue("#engine"), model);
+      assert.match(await p.textContent("#privacy"), /智谱 Coding Plan.*不联网查证/);
+    }
     await p.selectOption("#engine", "local");
     assert.match(await p.textContent("#privacy"), /不进行网络查证/);
     const { result } = require("./research.cjs");

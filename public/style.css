@@ -529,12 +529,6 @@ dialog:has(.sound) .bar:last-child {
   color: #193968;
   font-weight: 600;
 }
-#reel {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
-  margin-top: 14px;
-}
 .captionTools label {
   display: flex;
   align-items: center;
@@ -790,3 +784,32 @@ button[hidden] {
   color: #31537c;
   border-radius: 9px;
 }
+
+.jobRow, .jobInfo {
+  width: 100%;
+  text-align: left;
+  padding: 16px 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.jobRow {
+  justify-content: space-between;
+  border-bottom: 1px solid #e3e9f3;
+}
+.jobRow span:first-child { min-width: 0; }
+.jobRow b, .jobInfo b {
+  display: block;
+  white-space: normal;
+  color: #172139;
+}
+.jobRow span:last-child { flex: none; color: #2855cd; }
+.jobInfo { background: #f5f8ff; border-radius: 12px; }
+.jobActions { justify-content: flex-end; flex-wrap: wrap; }
+#removeJob, #cancelJob { color: #b53434; }
+#jobDetails { overflow-wrap: anywhere; }
+#jobList { margin-top: 14px; background: white; border-radius: 12px; overflow: hidden; }
+#jobList > p { padding: 12px 18px; color: #59657b; }
+
+#jobCount { background: #315ff6; color: white; border-radius: 1em; padding: 2px 7px; font-size: 12px; }
+.jobRow span:first-child { white-space: normal; }
+.jobRow .jobOperation { display: block; margin-top: 4px; color: #2855cd; }

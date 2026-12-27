@@ -134,7 +134,7 @@ function check(db, p) {
     }
   return [...claimed];
 }
-async function draw(p, missing, signal, claimed) {
+async function draw(p, missing, signal, claimed, report) {
   const remote = p.director.model === "gpt-6.3-astra";
   const engine = require(remote ? "./research.cjs" : "./director.cjs");
   const used = new Set(
@@ -160,9 +160,13 @@ async function draw(p, missing, signal, claimed) {
           rows.map((j) => [p.scenes[j][1], p.scenes[j][2]]),
         ]),
     ].join("\n");
+    const shots = rows.map(j => j + 1).join("、");
+    report("等待模型重绘第 " + shots + " 镜 · 第 " +
+      (i / batch + 1) + "/" + Math.ceil(missing.length / batch) + " 批");
     const results = remote
       ? await engine.illustrate(prompt, signal)
-      : await engine.illustrate(prompt, rows.length);
+      : await engine.illustrate(prompt, rows.length, p.director.model, signal);
+    report("校验第 " + shots + " 镜的重绘结果");
     if (results.length !== rows.length) throw Error("原创画面数量不符，请重试");
     for (const [j, value] of results.entries()) {
       const key = drawingKey(value);
@@ -177,7 +181,7 @@ async function draw(p, missing, signal, claimed) {
   }
   return art;
 }
-async function allocate(db, p, signal) {
+async function allocate(db, p, signal, report = () => {}, track = () => {}) {
   if (
     !p?.director ||
     !Array.isArray(p.scenes) ||
@@ -191,7 +195,7 @@ async function allocate(db, p, signal) {
     if (keys(p, row).some((k) => claimed.has(k))) missing.push(i);
   });
   if (missing.length) {
-    const art = await draw(p, missing, signal, claimed);
+    const art = await draw(p, missing, signal, claimed, report);
     p.artwork = { ...p.artwork, ...art };
     if (p.models)
       for (const key of Object.keys(p.models))
@@ -199,9 +203,12 @@ async function allocate(db, p, signal) {
     for (const key of Object.keys(p.artwork))
       if (!p.scenes.some((s) => s[0] === key)) delete p.artwork[key];
   }
+  if (p.sound?.music) report("检查配乐是否重复");
   if (p.sound?.music && claimed.has(fingerprint(p.sound.music))) {
+    report("原配乐已使用，正在生成专属配乐");
     const style = Number(p.sound.music.match(/^\/score([0-3])/)?.[1] || 0);
     const file = crypto.randomUUID() + ".mp3";
+    track(file);
     await require("node:util").promisify(
       require("node:child_process").execFile,
     )(process.execPath, ["score.js", "audio-cache/" + file, String(style)], {
@@ -212,6 +219,7 @@ async function allocate(db, p, signal) {
     p.sound.music = "/audio/" + file;
     p.sound.label = "专属配乐 · " + p.name;
   }
+  report("核对画面和音频的使用情况");
   check(db, p);
   return p;
 }
